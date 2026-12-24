@@ -1,0 +1,83 @@
+---
+- name: Validate MCP server definitions
+  ansible.builtin.assert:
+    that:
+      - item.key is match('^[A-Za-z0-9._-]{1,64}$')
+      - item.value is mapping
+      - ((item.value.command | default('')) | length > 0) != ((item.value.url | default('')) | length > 0)
+      - ((item.value.url | default('')) == '') or ((item.value.url | string).startswith('https://')) or ((item.value.url | string).startswith('http://'))
+      - ((item.value.url | default('')) == '') or (((item.value.url | urlsplit('hostname')) | default('')) | length > 0)
+      - item.value.credential is not defined or (item.value.credential is mapping)
+      - item.value.credential is not defined or ((item.value.url | string).startswith('https://'))
+      - item.value.credential is not defined or (((item.value.credential | default({})).secret | default('')) | length > 0)
+      - item.value.credential is not defined or (((item.value.credential | default({})).header | default('Authorization')) | length > 0)
+      - item.value.credential is not defined or (((item.value.credential | default({})).placeholder | default('Bearer HERMETS_REPLACE_THIS')) | length > 0)
+      - item.value.credential is not defined or (((item.value.credential | default({})).hosts is not defined) or (((item.value.credential | default({})).hosts is not string) and (((item.value.credential | default({})).hosts | length) > 0)))
+      - item.value.credential is not defined or (((item.value.credential | default({})).name is not defined) or (((item.value.credential | default({})).name) is match('^[a-z0-9][a-z0-9_-]{0,63}$')))
+    fail_msg: "Invalid MCP server definition for '{{ item.key }}'."
+  loop: "{{ (hermets_mcp_default_servers | default({}) | combine(hermets_mcp_servers | default({}))) | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  no_log: true
+
+- name: Validate MCP credential endpoints use the gatekeeper proxy
+  ansible.builtin.assert:
+    that:
+      - not ((item.value.url | urlsplit('hostname')) in ['localhost', '127.0.0.1', '::1'])
+      - not ((item.value.url | urlsplit('hostname')).endswith('.ts.net'))
+    fail_msg: >-
+      MCP server '{{ item.key }}' uses credential with a host that is in NO_PROXY.
+      Use an external host through the gatekeeper proxy, or remove credential
+      from this server.
+  loop: "{{ (hermets_mcp_default_servers | default({}) | combine(hermets_mcp_servers | default({}))) | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  when: item.value.credential is defined
+
+- name: Initialize effective MCP configuration facts
+  ansible.builtin.set_fact:
+    hermets_mcp_servers_rendered: {}
+    hermets_mcp_derived_domains: []
+    hermets_mcp_derived_credentials: []
+
+- name: Normalize MCP servers from defaults and Vault
+  ansible.builtin.set_fact:
+    hermets_mcp_servers_rendered: "{{ hermets_mcp_servers_rendered | combine({item.key: _rendered}) }}"
+    hermets_mcp_derived_domains: >-
+      {{
+        hermets_mcp_derived_domains
+        + ([_host] if ((_host | length > 0) and (_host not in ['localhost', '127.0.0.1', '::1']) and (not (_host.endswith('.ts.net')))) else [])
+      }}
+    hermets_mcp_derived_credentials: >-
+      {{
+        hermets_mcp_derived_credentials
+        + ([_cred] if (item.value.credential is defined) else [])
+      }}
+  vars:
+    _url: "{{ item.value.url | default('') }}"
+    _host: "{{ _url | urlsplit('hostname') if (_url | length > 0) else '' }}"
+    _cred_header: "{{ (item.value.credential | default({})).header | default('Authorization') }}"
+    _cred_placeholder: "{{ (item.value.credential | default({})).placeholder | default('Bearer HERMETS_REPLACE_THIS') }}"
+    _cred_prefix: "{{ (item.value.credential | default({})).prefix | default('Bearer ') }}"
+    _cred_name: "{{ (item.value.credential | default({})).name | default(item.key | lower | regex_replace('[^a-z0-9_-]', '_')) }}"
+    _base_server: "{{ item.value | dict2items | rejectattr('key', 'equalto', 'credential') | items2dict }}"
+    _rendered: >-
+      {{
+        (_base_server | combine({'headers': (_base_server.headers | default({})) | combine({_cred_header: _cred_placeholder})}))
+        if (item.value.credential is defined) else _base_server
+      }}
+    _cred: >-
+      {{
+        {
+          'name': _cred_name,
+          'hosts': (item.value.credential | default({})).hosts | default([_host]),
+          'header': _cred_header,
+          'placeholder': _cred_placeholder,
+          'prefix': _cred_prefix,
+          'secret': (item.value.credential | default({})).secret
+        }
+      }}
+  loop: "{{ (hermets_mcp_default_servers | default({}) | combine(hermets_mcp_servers | default({}))) | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  no_log: true

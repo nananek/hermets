@@ -5,7 +5,7 @@ DOCKER ?= docker
 GO_IMAGE ?= golang:1.26
 DOCKER_ARGS ?=
 
-.PHONY: build test vet fmt release docker-test docker-release docker-build clean
+.PHONY: build test vet fmt release release-rga docker-test docker-release docker-build clean
 
 build:
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags "-s -w -X main.version=$(VERSION)" -o bin/$(BINARY) ./cmd/$(BINARY)
@@ -21,6 +21,9 @@ fmt:
 
 release:
 	VERSION="$(VERSION)" ./scripts/build-release.sh
+
+release-rga:
+	./scripts/build-rga.sh
 
 docker-test:
 	$(DOCKER) run --rm -v "$(CURDIR)":/src -w /src $(DOCKER_ARGS) $(GO_IMAGE) go test ./...

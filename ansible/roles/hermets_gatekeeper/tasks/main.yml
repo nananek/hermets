@@ -24,9 +24,18 @@
       - item.name is match('^[a-z0-9][a-z0-9_-]{0,63}$')
       - item.hosts is defined and (item.hosts | length) > 0
       - item.secret is defined and (item.secret | length) > 0
-    fail_msg: "Each hermets_credentials item needs a valid name, hosts and secret."
-  loop: "{{ hermets_credentials | default([]) }}"
+    fail_msg: "Each credential item needs a valid name, hosts and secret."
+  loop: "{{ hermets_gatekeeper_credentials }}"
+  loop_control:
+    label: "{{ item.name | default('unnamed') }}"
   no_log: true
+
+- name: Validate credential names are unique
+  ansible.builtin.assert:
+    that:
+      - (hermets_gatekeeper_credentials | map(attribute='name') | list | length) == (hermets_gatekeeper_credentials | map(attribute='name') | unique | list | length)
+    fail_msg: "Credential names must be unique across hermets_credentials and MCP server credentials."
+  when: (hermets_gatekeeper_credentials | length) > 0
 
 - name: Create gatekeeper install directories
   ansible.builtin.file:
@@ -97,7 +106,7 @@
     owner: "{{ hermets_gatekeeper_user }}"
     group: "{{ hermets_gatekeeper_group }}"
     mode: "0600"
-  loop: "{{ hermets_credentials | default([]) }}"
+  loop: "{{ hermets_gatekeeper_credentials }}"
   loop_control:
     label: "{{ item.name }}"
   no_log: true

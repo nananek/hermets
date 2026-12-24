@@ -1,0 +1,59 @@
+---
+- name: Skip Hermes MCP configuration when disabled
+  ansible.builtin.meta: end_role
+  when: not (hermets_mcp_enabled | bool)
+
+- name: Check Hermes launcher before MCP configuration
+  ansible.builtin.stat:
+    path: "{{ hermets_mcp_hermes_launcher }}"
+  register: hermets_mcp_launcher_stat
+
+- name: Verify Hermes launcher exists before MCP configuration
+  ansible.builtin.assert:
+    that:
+      - hermets_mcp_launcher_stat.stat.exists
+      - hermets_mcp_launcher_stat.stat.executable
+    fail_msg: "Hermes launcher was not found at {{ hermets_mcp_hermes_launcher }}"
+
+- name: Check Hermes configuration file
+  ansible.builtin.stat:
+    path: "{{ hermets_mcp_config_path }}"
+  register: hermets_mcp_config_stat
+
+- name: Read current Hermes configuration
+  ansible.builtin.slurp:
+    src: "{{ hermets_mcp_config_path }}"
+  register: hermets_mcp_config_file
+  when: hermets_mcp_config_stat.stat.exists
+
+- name: Determine current Hermes MCP servers
+  ansible.builtin.set_fact:
+    hermets_mcp_current_servers: "{{ (_config.mcp_servers | default({})) if (_config is mapping) else {} }}"
+  vars:
+    _raw: "{{ (hermets_mcp_config_file.content | b64decode) if (hermets_mcp_config_file.content is defined) else '' }}"
+    _config: "{{ (_raw | from_yaml) if (_raw | trim | length > 0) else {} }}"
+
+- name: Configure Hermes MCP servers
+  ansible.builtin.command:
+    argv:
+      - "{{ hermets_mcp_hermes_launcher }}"
+      - config
+      - set
+      - --force
+      - mcp_servers
+      - "{{ hermets_mcp_servers_rendered | to_json }}"
+  become: true
+  become_user: "{{ hermets_mcp_user }}"
+  environment:
+    HOME: "{{ hermets_mcp_user_home }}"
+    HERMES_HOME: "{{ hermets_mcp_hermes_home }}"
+    PATH: "{{ hermets_mcp_hermes_launcher | dirname }}:{{ hermets_mcp_hermes_home }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+  when: hermets_mcp_current_servers != hermets_mcp_servers_rendered
+  no_log: true
+
+- name: Ensure Hermes configuration permissions
+  ansible.builtin.file:
+    path: "{{ hermets_mcp_config_path }}"
+    owner: "{{ hermets_mcp_user }}"
+    group: "{{ hermets_mcp_group }}"
+    mode: "0600"

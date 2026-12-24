@@ -1,0 +1,9 @@
+{
+  "url": {{ hermets_rga_url | to_json }},
+  "caCert": {{ hermets_rga_ca_cert_path | to_json }},
+  "clientCert": {{ hermets_rga_client_cert_path | to_json }},
+  "clientKey": {{ hermets_rga_client_key_path | to_json }},
+  "serverFingerprintSHA256": {{ (hermets_rga_server_fingerprint_sha256 | default('')) | to_json }},
+  "defaultKeyFingerprint": {{ (hermets_rga_default_key_fingerprint | default('') | upper) | to_json }},
+  "timeoutSec": {{ hermets_rga_timeout_sec | int }}
+}

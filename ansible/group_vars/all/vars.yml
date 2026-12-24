@@ -41,6 +41,17 @@ hermets_tailscale_cidrs:
   - fd7a:115c:a1e0::/48
 hermets_gatekeeper_log_level: info
 
+# remote-gpg-agent client and Hermes MCP configuration.
+hermets_rga_enabled: true
+hermets_rga_git_signing_enabled: true
+hermets_mcp_enabled: true
+hermets_mcp_default_servers:
+  hermets-gatekeeper:
+    command: socat
+    args:
+      - "UNIX-CONNECT:{{ hermets_mcp_socket }}"
+      - STDIO
+
 # Persistent domains required for installing and self-updating Hermes as agent.
 # Requests still go through the gatekeeper proxy; remove entries to require
 # Discord approval for them instead.

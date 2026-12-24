@@ -82,33 +82,44 @@ Ansible は CA 証明書を `/usr/local/share/ca-certificates/hermets-gatekeeper
 
 Hermes を起動するサービスやシェルで `/etc/hermets-agent/env` を読み込ませてください。Hermes が独自の CA バンドルを使う場合は、その設定からシステムのバンドルまたは上記の証明書を参照させます。
 
-## Hermes 側の MCP 設定例
+## Hermes 側の MCP 設定
 
-`/etc/hermets-agent/examples/mcp-servers.example.json` では、恒常 MCP を次のように設定しています。
+Ansible は Vault の `hermets_mcp_servers` から `~/.hermes/config.yaml` の `mcp_servers` を生成します。ゲートキーパーの stdio サーバーと、ヘッダー差し替えを使う HTTP サーバーの組み合わせは次のようになります。
 
-```json
-{
-  "mcpServers": {
-    "hermets-gatekeeper": {
-      "command": "socat",
-      "args": [
-        "UNIX-CONNECT:/run/hermets-gatekeeper/mcp.sock",
-        "STDIO"
-      ]
-    },
-    "persistent-example-mcp": {
-      "url": "https://mcp.example.com/sse",
-      "headers": {
-        "Authorization": "Bearer HERMETS_REPLACE_THIS"
-      }
-    }
-  }
-}
+```yaml
+hermets_mcp_servers:
+  example-mcp:
+    url: https://mcp.example.com/mcp
+    credential:
+      secret: REPLACE_WITH_REAL_TOKEN
+    tools:
+      resources: false
+      prompts: false
 ```
 
-この例が動くには、Hermes の HTTP クライアントが `HTTPS_PROXY` を解釈し、`mcp.example.com` が `NO_PROXY` に含まれないことが必要です。Node.js、Python requests、curl、Go の標準 HTTP クライアントは `HTTPS_PROXY` を解釈します。独自 HTTP スタックを持つ MCP クライアントは解釈しない場合があるので、その場合はプロキシを明示的に指定できるクライアントを使うか、接続先を変える必要があります。
+この定義から Hermes には次の設定が書かれ、`credential` は取り除かれます。
 
-`agent` の `NO_PROXY` には `.ts.net` が含まれています。tailnet 内の MCP でトークン差し替えを使いたい場合は、そのホスト名を `NO_PROXY` から外し、`hermets_persistent_allow_domains` と `hermets_credentials` に登録してください。tailnet 宛ての通信は nftables で直接許可されているため、プロキシを通らない経路ではプレースホルダーがそのまま上流へ届いて失敗します。実トークンが漏れることはありません。
+```yaml
+mcp_servers:
+  hermets-gatekeeper:
+    command: socat
+    args:
+      - UNIX-CONNECT:/run/hermets-gatekeeper/mcp.sock
+      - STDIO
+  example-mcp:
+    url: https://mcp.example.com/mcp
+    headers:
+      Authorization: Bearer HERMETS_REPLACE_THIS
+    tools:
+      resources: false
+      prompts: false
+```
+
+同時に `mcp.example.com` がゲートキーパーの恒常許可に入り、実トークンを差し替える認証情報ルートが `/etc/hermets-gatekeeper/secrets/` に作られます。`/etc/hermets-agent/examples/mcp-servers.example.yaml` にも最小例があります。設定の書式は [mcp.md](mcp.md) を参照してください。
+
+この仕組みが動くには、Hermes の HTTP クライアントが `HTTPS_PROXY` を解釈し、`mcp.example.com` が `NO_PROXY` に含まれないことが必要です。Node.js、Python requests、curl、Go の標準 HTTP クライアントは `HTTPS_PROXY` を解釈します。独自 HTTP スタックを持つ MCP クライアントは解釈しない場合があるので、その場合はプロキシを明示的に指定できるクライアントを使うか、接続先を変える必要があります。
+
+`agent` の `NO_PROXY` には `.ts.net` が含まれています。そのため `hermets_mcp_servers` の `credential` には `.ts.net`、`localhost`、ループバックのホストを指定できません。tailnet 宛ての通信は nftables で直接許可されているため、プロキシを通らない経路ではプレースホルダーがそのまま上流へ届いて失敗します。実トークンが漏れることはありません。
 
 ## ログとエラー
 

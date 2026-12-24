@@ -38,9 +38,10 @@ Go 1.26.3 以上が必要です。`tailscale.com` の最新版が Go 1.26 系を
 
 ```sh
 make release
+make release-rga
 ```
 
-`dist/hermets-gatekeeper-linux-amd64` と `dist/hermets-gatekeeper-linux-arm64` ができます。Docker を使う場合は `make docker-release DOCKER_ARGS="--net=host -e GOPROXY=..."` のように実行します。`DOCKER_ARGS` に環境固有のプロキシ設定を渡せます。
+`make release` は `dist/hermets-gatekeeper-linux-amd64` と `dist/hermets-gatekeeper-linux-arm64` を、`make release-rga` は `dist/rga-linux-amd64` と `dist/rga-linux-arm64` を作ります。`make release-rga` は Docker の `golang:1.27` を使い、`nananek/remote-gpg-agent` の固定コミットを取得してクライアント `rga` をビルドします。手元のチェックアウトを使う場合は `RGA_SOURCE_DIR=/path/to/remote-gpg-agent make release-rga` を実行します。Docker を使う場合は `make docker-release DOCKER_ARGS="--net=host -e GOPROXY=..."` のように実行します。`DOCKER_ARGS` に環境固有のプロキシ設定を渡せます。
 
 ### 2. Alpine Cloud Init イメージを起動する
 
@@ -61,8 +62,10 @@ ansible-galaxy collection install -r requirements.yml
 
 - Discord bot token、投稿先チャンネル ID、承認できる Discord ユーザー ID
 - Hermes が使うホスト側 `tailscaled` の Tailscale auth key
+- remote-gpg-agent の URL、CA 証明書、クライアント証明書、秘密鍵、署名鍵 fingerprint
 - 恒常的に許可するドメイン `hermets_persistent_allow_domains`
 - 資格情報を差し替える MCP エンドポイント `hermets_credentials`
+- Hermes の MCP サーバー設定 `hermets_mcp_servers`
 
 `hermets_gatekeeper_tailscale_authkey` は省略できます。空の場合は初回起動時に tsnet ノードのログイン URL がログと `/var/lib/hermets-gatekeeper/tailscale-status.json` に出力されるので、ブラウザで開いて認証します。無人構築したい場合だけ auth key を設定してください。
 
@@ -81,7 +84,9 @@ ansible-playbook -i inventory/hosts.yml site.yml --ask-vault-pass
 4. CA を生成し、設定、秘密ファイル、OpenRC サービス、nftables ルールを配置して `hermets-gatekeeper` を起動する
 5. ホストの Tailscale を `hermets-agent` ノードとして接続する
 6. `agent` にプロキシ環境変数、CA 信頼、MCP 設定例、DNS 設定を入れる
-7. 公式インストーラーで Hermes Agent を `agent` ユーザーとして導入する
+7. `agent` に `rga` クライアント、証明書、クライアント設定、git 署名ラッパーを入れる
+8. 公式インストーラーで Hermes Agent を `agent` ユーザーとして導入する
+9. Vault の `hermets_mcp_servers` から Hermes の `~/.hermes/config.yaml` に `mcp_servers` を反映する
 
 ゲートキーパーの tsnet ノードを URL 認証にする場合、プレイブック後にログイン URL を確認してブラウザで開きます。
 
@@ -95,7 +100,9 @@ sudo jq -r '.state, .auth_url' /var/lib/hermets-gatekeeper/tailscale-status.json
 
 既定では Chromium のダウンロードを省くため `--skip-browser` を付けます。ブラウザツールも入れる場合は `hermets_hermes_skip_browser: false` にしてください。セットアップウィザードはスキップするので、API キーやモデルは後から `sudo -u agent -H sh -lc 'hermes setup'` で設定します。
 
-Hermes を起動する前に `/etc/hermets-agent/env` を読み込ませてください。`agent` のログインシェルでは `~/.profile` から自動で読み込まれます。MCP 設定の例は `/etc/hermets-agent/examples/mcp-servers.example.json` に配置されます。
+Hermes を起動する前に `/etc/hermets-agent/env` を読み込ませてください。`agent` のログインシェルでは `~/.profile` から自動で読み込まれます。MCP の実設定は `~/.hermes/config.yaml` に反映され、`/etc/hermets-agent/examples/mcp-servers.example.yaml` に設定例があります。`hermets_mcp_servers` の HTTP サーバーに `credential` を付けると、ゲートキーパーの恒常許可とヘッダー差し替えも同時に設定されます。詳細は [docs/mcp.md](docs/mcp.md) を参照してください。
+
+remote-gpg-agent の詳細は [docs/remote-gpg-agent.md](docs/remote-gpg-agent.md) を参照してください。`agent` の `git commit -S` は `~/.local/bin/rga-gpg-sign` から `rga gpg-compat` を呼び、PWA の承認で署名します。クライアント証明書と秘密鍵は Vault から配置し、`~/.config/remote-gpg-agent/` 配下を `0600` で保持します。
 
 ## 動作確認
 
@@ -118,11 +125,13 @@ sudo nft list table inet hermets
 ```sh
 sudo -u agent -H sh -lc 'hermes --version'
 sudo -u agent -H sh -lc 'hermes update'
+sudo -u agent -H sh -lc 'rga ping'
+sudo -u agent -H sh -lc 'git config --global --get gpg.program'
 ```
 
 ## パッケージ
 
-依頼されたパッケージとして `tailscale`、`samba-client`（`smbclient` を提供）、`bubblewrap`、`git`、`openssh`、`sudo`、`vim` を入れます。追加で `socat`（Unix socket MCP を stdio にブリッジするため）、`nftables`、`libcap`（`setcap`/`getcap`）、`openresolv`、`ca-certificates`、`curl`、`jq`、`bash`、`python3`、`py3-pip`、`rsync`、`unzip`、`ripgrep`、`ffmpeg`、`xz`、`build-base`、`linux-headers`、`libffi-dev`、`openssl-dev`、`gcompat`、`libstdc++`、`nodejs`、`npm` を入れ、Python を使うため `uv` も pip で導入します。理由と追加候補は [docs/packages.md](docs/packages.md) にまとめています。
+依頼されたパッケージとして `tailscale`、`samba-client`（`smbclient` を提供）、`bubblewrap`、`git`、`openssh`、`gnupg`、`sudo`、`vim` を入れます。追加で `socat`（Unix socket MCP を stdio にブリッジするため）、`nftables`、`libcap`（`setcap`/`getcap`）、`openresolv`、`ca-certificates`、`curl`、`jq`、`bash`、`python3`、`py3-pip`、`rsync`、`unzip`、`ripgrep`、`ffmpeg`、`xz`、`build-base`、`linux-headers`、`libffi-dev`、`openssl-dev`、`gcompat`、`libstdc++`、`nodejs`、`npm` を入れ、Python を使うため `uv` も pip で導入します。理由と追加候補は [docs/packages.md](docs/packages.md) にまとめています。
 
 ## セキュリティ上の前提
 
@@ -140,6 +149,8 @@ sudo -u agent -H sh -lc 'hermes update'
 - [docs/architecture.md](docs/architecture.md): コンポーネント、通信経路、ユーザー権限
 - [docs/authorization.md](docs/authorization.md): Discord 認可、MCP ツール、許可の期限と永続化
 - [docs/credential-injection.md](docs/credential-injection.md): Bearer プレースホルダー差し替えと MITM の仕組み
+- [docs/remote-gpg-agent.md](docs/remote-gpg-agent.md): remote-gpg-agent クライアントの設定と git 署名
+- [docs/mcp.md](docs/mcp.md): Vault から生成する Hermes の MCP 設定
 - [docs/deployment.md](docs/deployment.md): デプロイ、検証、更新、ロールバック
 - [docs/security.md](docs/security.md): 脅威モデル、守れる境界、残る制約
 - [docs/packages.md](docs/packages.md): インストールパッケージと提案

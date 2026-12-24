@@ -21,6 +21,9 @@ jobs:
       - name: Build static binaries
         run: ./scripts/build-release.sh
 
+      - name: Build remote-gpg-agent client
+        run: ./scripts/build-rga.sh
+
   ansible:
     runs-on: ubuntu-latest
     steps:

@@ -18,6 +18,28 @@
           with ansible-vault.
       no_log: true
 
+    - name: Validate remote-gpg-agent client variables
+      ansible.builtin.assert:
+        that:
+          - hermets_rga_url is defined and (hermets_rga_url | string).startswith('https://')
+          - hermets_rga_ca_cert is defined and ('BEGIN CERTIFICATE' in hermets_rga_ca_cert)
+          - hermets_rga_client_cert is defined and ('BEGIN CERTIFICATE' in hermets_rga_client_cert)
+          - hermets_rga_client_key is defined and ('PRIVATE KEY' in hermets_rga_client_key)
+          - not (hermets_rga_git_signing_enabled | default(true) | bool) or ((hermets_rga_default_key_fingerprint | default('') | string) is match('^[0-9A-Fa-f]{40}$'))
+        fail_msg: >-
+          remote-gpg-agent client variables are missing or invalid. Fill in
+          hermets_rga_url, hermets_rga_ca_cert, hermets_rga_client_cert,
+          hermets_rga_client_key, and hermets_rga_default_key_fingerprint in
+          vault.yml, or disable the client with hermets_rga_enabled: false.
+      when: hermets_rga_enabled | default(true) | bool
+      no_log: true
+
+    - name: Prepare MCP server configuration
+      ansible.builtin.include_role:
+        name: hermets_mcp
+        tasks_from: prepare.yml
+      when: hermets_mcp_enabled | default(true) | bool
+
   roles:
     - role: common
     - role: users
@@ -25,4 +47,7 @@
     - role: hermets_gatekeeper
     - role: hermets_tailscale
     - role: hermets_agent
+    - role: hermets_remote_gpg_agent
     - role: hermets_hermes
+    - role: hermets_mcp
+      when: hermets_mcp_enabled | default(true) | bool and hermets_hermes_enabled | default(true) | bool

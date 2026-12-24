@@ -1,0 +1,8 @@
+hermets_mcp_enabled: true
+hermets_mcp_user: "{{ hermets_agent_user | default('agent') }}"
+hermets_mcp_group: "{{ hermets_mcp_user }}"
+hermets_mcp_user_home: "/home/{{ hermets_mcp_user }}"
+hermets_mcp_hermes_home: "{{ hermets_mcp_user_home }}/.hermes"
+hermets_mcp_config_path: "{{ hermets_mcp_hermes_home }}/config.yaml"
+hermets_mcp_hermes_launcher: "{{ hermets_mcp_user_home }}/.local/bin/hermes"
+hermets_mcp_servers_rendered: {}

@@ -40,6 +40,49 @@ hermets_credentials: []
 #     prefix: "Bearer "
 #     secret: "REPLACE_WITH_REAL_TOKEN"
 
+# remote-gpg-agent client for the agent user. Issue a client certificate for
+# this host on the remote-gpg-agent server, then paste all three PEM values.
+# Set hermets_rga_enabled: false in vars.yml when the client is not used.
+hermets_rga_url: "https://rga.<your-tailnet>.ts.net:8443"
+hermets_rga_ca_cert: |
+  REPLACE_WITH_REMOTE_GPG_AGENT_CA_CERTIFICATE_PEM
+hermets_rga_client_cert: |
+  REPLACE_WITH_REMOTE_GPG_AGENT_CLIENT_CERTIFICATE_PEM
+hermets_rga_client_key: |
+  REPLACE_WITH_REMOTE_GPG_AGENT_CLIENT_PRIVATE_KEY_PEM
+# Optional pin for the server certificate (SHA-256 fingerprint), 40 hex chars.
+hermets_rga_server_fingerprint_sha256: ""
+# OpenPGP key fingerprint shown in the remote-gpg-agent PWA (40 hex chars).
+hermets_rga_default_key_fingerprint: "REPLACE_WITH_40_HEX_FINGERPRINT"
+# Optional timeout in seconds for waiting for PWA approval.
+hermets_rga_timeout_sec: 900
+
+# Hermes MCP servers (keys are written under mcp_servers in ~/.hermes/config.yaml).
+# The default hermets-gatekeeper stdio server is merged automatically.
+# For an HTTP server with a credential block, Ansible generates the placeholder
+# header in Hermes config and registers the real secret only in the gatekeeper
+# proxy, together with a persistent allow rule for the URL host.
+# Do not put real tokens in headers or env; use credential.secret for HTTP
+# header replacement, or ${env:VAR} references in Hermes config when needed.
+hermets_mcp_servers:
+  example-mcp:
+    url: "https://mcp.example.com/mcp"
+    credential:
+      secret: "REPLACE_WITH_REAL_MCP_TOKEN"
+      # Optional overrides:
+      # name: example-mcp
+      # hosts: ["mcp.example.com"]
+      # header: Authorization
+      # placeholder: "Bearer HERMETS_REPLACE_THIS"
+      # prefix: "Bearer "
+    tools:
+      resources: false
+      prompts: false
+  # Stdio MCP server example:
+  # local-tool:
+  #   command: "uvx"
+  #   args: ["some-mcp-server"]
+
 # Optional SSH keys for maintainer/agent if not already installed by cloud-init.
 hermets_maintainer_authorized_keys: []
 hermets_agent_authorized_keys: []

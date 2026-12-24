@@ -9,12 +9,13 @@
 | `tailscale` | Hermes 自身が使うホスト側 Tailscale ノード `hermets-agent`。ゲートキーパーの tsnet とは別ノード |
 | `samba-client` | `smbclient` コマンドを提供する |
 | `bubblewrap` | `bwrap` によるサンドボックス実行 |
-| `git` | リポジトリ操作 |
+| `git` | リポジトリ操作とコミット署名 |
 | `openssh` | `ssh` クライアントと `sshd` |
+| `gnupg` | remote-gpg-agent の `rga gpg-compat` が署名検証を委譲する本物の `gpg` |
 | `sudo` | `maintainer` の Ansible 実行と管理操作 |
 | `vim` | エディタ |
 
-`smbclient` は Alpine では `samba-client` パッケージに含まれます。プレイブックの最後で `tailscale version`、`bwrap --version`、`smbclient --version` などを実行し、コマンドが入っていることを確認します。
+`smbclient` は Alpine では `samba-client` パッケージに含まれます。プレイブックの最後で `tailscale version`、`bwrap --version`、`smbclient --version`、`gpg --version` などを実行し、コマンドが入っていることを確認します。
 
 ## 提案として入れるパッケージ
 

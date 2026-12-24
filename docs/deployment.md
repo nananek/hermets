@@ -6,7 +6,8 @@
 - 制御ノードに Go 1.26.3 以上（ビルド用）と Ansible、`community.general` コレクションがあること
 - Discord bot と投稿先チャンネル、承認者にする Discord ユーザー ID を用意していること
 - Hermes 用ホスト `tailscaled` の Tailscale auth key を用意していること。`hermets-gatekeeper` の tsnet は auth key なしで URL 認証できる
-- `tailscale`、`samba-client`、`bubblewrap`、`git`、`openssh`、`vim`、`sudo` などのパッケージを APK リポジトリから取得できること
+- remote-gpg-agent サーバでこのホスト用のクライアント証明書を発行し、CA 証明書・クライアント証明書・秘密鍵と署名鍵 fingerprint を用意していること
+- `tailscale`、`samba-client`、`bubblewrap`、`git`、`openssh`、`gnupg`、`vim`、`sudo` などのパッケージを APK リポジトリから取得できること
 - 対象ホストから Hermes のインストール元（`hermes-agent.nousresearch.com`、`hermes-assets.nousresearch.com`、GitHub、PyPI、nodejs.org、npm）へ到達できること。`agent` のインストールはゲートキーパーのプロキシ経由、インストーラーの取得は root で行う
 
 ## Cloud Init で maintainer を作る
@@ -27,9 +28,10 @@ cloud-localds seed.iso user-data.yaml meta-data.yaml
 
 ```sh
 make release
+make release-rga
 ```
 
-制御ノードの `dist/` に Linux 用の `amd64` と `arm64` バイナリができます。Ansible は `/etc/hermets-gatekeeper/config.yaml` と併せてこのバイナリを配布します。Go が手元にない場合は Docker を使います。
+制御ノードの `dist/` に Linux 用の `amd64` と `arm64` バイナリができます。`make release` は `hermets-gatekeeper`、`make release-rga` は remote-gpg-agent のクライアント `rga` をビルドします。`make release-rga` は Docker の `golang:1.27` を使い、upstream の固定コミットを取得します。手元のチェックアウトを使う場合は `RGA_SOURCE_DIR=/path/to/remote-gpg-agent make release-rga` を指定します。Go が手元にない場合は Docker を使います。
 
 ```sh
 make docker-release DOCKER_ARGS="--net=host"
@@ -57,9 +59,15 @@ ansible-vault encrypt group_vars/all/vault.yml
 | `hermets_discord_allowed_user_ids` | 承認できる Discord ユーザー ID の配列 |
 | `hermets_gatekeeper_tailscale_authkey` | 任意。空なら tsnet ノードをログイン URL で認証する。無人構築する場合だけ設定する |
 | `hermets_agent_tailscale_authkey` | ホスト `tailscaled` 用 auth key（必須） |
+| `hermets_rga_url` / `hermets_rga_ca_cert` / `hermets_rga_client_cert` / `hermets_rga_client_key` | remote-gpg-agent の mTLS 接続情報（`hermets_rga_enabled` が true のとき必須） |
+| `hermets_rga_default_key_fingerprint` | remote-gpg-agent の署名鍵 fingerprint（git 署名を有効にするとき必須） |
+| `hermets_rga_server_fingerprint_sha256` / `hermets_rga_timeout_sec` | 任意。サーバ証明書の pin と承認待ちタイムアウト |
 | `hermets_persistent_allow_domains` | 恒常的に許可するドメイン |
 | `hermets_credentials` | 認証情報を差し替えるホストと秘密の一覧 |
+| `hermets_mcp_servers` | Hermes に設定する MCP サーバーのマップ |
 | `hermets_maintainer_authorized_keys` / `hermets_agent_authorized_keys` | 必要なら SSH 公開鍵を追加 |
+
+`hermets_rga_enabled`、`hermets_rga_git_signing_enabled`、`hermets_mcp_enabled` は `vars.yml` で無効にできます。MCP サーバーに `credential` を書くと、ゲートキーパーの恒常許可とヘッダー差し替えルートも自動で登録されます。詳しい書式は [remote-gpg-agent.md](remote-gpg-agent.md) と [mcp.md](mcp.md) にあります。
 
 `hermets_agent_tailscale_authkey` は必須です。`hermets_gatekeeper_tailscale_authkey` は空にでき、その場合は初回起動時に tsnet のログイン URL が出力されます。2 つのノードは別名（既定 `hermets-gatekeeper` と `hermets-agent`）で登録されます。
 
@@ -88,6 +96,8 @@ sudo -u agent -H sh -lc 'hermes update'
 
 インストールと更新はゲートキーパーのプロキシを通るため、`hermets_hermes_update_allow_domains` のドメインが恒常許可に含まれます。`hermets_hermes_skip_browser: true` が既定で、Chromium は導入しません。ブラウザツールも使う場合は `false` にして Playwright の配布ドメインを許可してください。
 
+`agent` には remote-gpg-agent のクライアント `rga`、クライアント証明書、`~/.local/bin/rga-gpg-sign`、git 署名設定が入ります。`hermets_mcp_servers` を設定している場合は、Hermes の `~/.hermes/config.yaml` の `mcp_servers` が更新されます。MCP に `credential` を付けた HTTP サーバーは、ゲートキーパーのドメイン許可とシークレット差し替えも同時に設定されます。詳しい確認方法は [remote-gpg-agent.md](remote-gpg-agent.md) と [mcp.md](mcp.md) を参照してください。
+
 対象ホストでサービスとルールを確認します。
 
 ```sh
@@ -97,6 +107,9 @@ sudo hermets-gatekeeper ts-status --config /etc/hermets-gatekeeper/config.yaml
 tailscale status
 sudo nft list table inet hermets
 sudo -u agent -H sh -lc 'hermes --version'
+sudo -u agent -H sh -lc 'rga ping'
+sudo -u agent -H sh -lc 'hermes mcp list --json'
+sudo -u agent -H sh -lc 'git config --global --get commit.gpgsign'
 ```
 
 `agent` から直接の HTTPS が遮断されることを確認します。
@@ -139,8 +152,10 @@ CA を作り直す場合は、`/etc/init.d/hermets-gatekeeper` を止め、`/etc
 - tsnet 状態: `sudo hermets-gatekeeper ts-status --config /etc/hermets-gatekeeper/config.yaml`、`/var/lib/hermets-gatekeeper/tailscale-status.json`
 - nftables ルールの確認: `sudo nft list table inet hermets`
 - 生成されるルールの確認: `sudo hermets-gatekeeper print-firewall --config /etc/hermets-gatekeeper/config.yaml`
-- 権限確認: `getcap /opt/hermets-gatekeeper/bin/hermets-gatekeeper`、`ls -l /run/hermets-gatekeeper/mcp.sock`、`ls -l /etc/hermets-gatekeeper/secrets`
+- 権限確認: `getcap /opt/hermets-gatekeeper/bin/hermets-gatekeeper`、`ls -l /run/hermets-gatekeeper/mcp.sock`、`ls -l /etc/hermets-gatekeeper/secrets`、`sudo -u agent -H ls -ld ~/.config/remote-gpg-agent`
 - Hermes の状態: `sudo -u agent -H sh -lc 'command -v hermes && hermes --version'`、`~/.hermes/logs/`
+- remote-gpg-agent: `sudo -u agent -H sh -lc 'rga ping'`、`sudo -u agent -H sh -lc 'rga keys'`、`sudo -u agent -H sh -lc 'git config --global --list'`
+- MCP: `sudo -u agent -H sh -lc 'hermes mcp list --json'`、`sudo -u agent -H sh -lc 'hermes mcp test <name>'`
 - Web コンソール: `http://hermets-gatekeeper:8080/`、JSON は `/api/status`
 
 ログレベルは `hermets_gatekeeper_log_level`（既定 `info`）で変更できます。`debug` にすると接続先や承認処理の詳細が出ますが、秘密トークンの値は出ません。tsnet のログイン URL は `info` でもログへ出ます。
