@@ -1,0 +1,51 @@
+server:
+  mcp_socket: {{ hermets_mcp_socket | to_json }}
+  mcp_socket_mode: {{ hermets_mcp_socket_mode | to_json }}
+  socket_group: {{ hermets_shared_group | to_json }}
+  allowed_uids: {{ [hermets_agent_uid | int] | to_json }}
+  proxy_listen: {{ hermets_proxy_listen | to_json }}
+  ca_cert_file: {{ hermets_gatekeeper_ca_cert | to_json }}
+  ca_key_file: {{ hermets_gatekeeper_ca_key | to_json }}
+  state_dir: {{ hermets_gatekeeper_state_dir | to_json }}
+  log_level: {{ hermets_gatekeeper_log_level | to_json }}
+tailscale:
+  enabled: {{ (hermets_gatekeeper_tailscale_enabled | bool) | to_json }}
+  hostname: {{ hermets_gatekeeper_tailscale_hostname | to_json }}
+  state_dir: {{ (hermets_gatekeeper_state_dir ~ '/tsnet') | to_json }}
+  auth_key_file: {{ hermets_gatekeeper_tsnet_authkey_file | to_json }}
+  control_url: {{ hermets_gatekeeper_tailscale_control_url | default('') | to_json }}
+  listen_addr: {{ hermets_gatekeeper_tailscale_listen | to_json }}
+  proxy_egress: {{ (hermets_gatekeeper_tailscale_proxy_egress | bool) | to_json }}
+discord:
+  enabled: {{ (hermets_discord_enabled | default(true) | bool) | to_json }}
+  token_file: {{ hermets_gatekeeper_discord_token_file | to_json }}
+  channel_id: {{ (hermets_discord_channel_id | default('') | string) | to_json }}
+  allowed_user_ids: {{ (hermets_discord_allowed_user_ids | default([]) | map('string') | list) | to_json }}
+  request_timeout: {{ (hermets_discord_request_timeout | default('5m')) | to_json }}
+  default_ttl: {{ (hermets_discord_default_ttl | default('1h')) | to_json }}
+  max_ttl: {{ (hermets_discord_max_ttl | default('24h')) | to_json }}
+  allow_persistent_approval: {{ (hermets_discord_allow_persistent_approval | default(false) | bool) | to_json }}
+policy:
+  allowed_ports: {{ hermets_allowed_ports | to_json }}
+  persistent_allow_domains: {{ (hermets_persistent_allow_domains | default([])) | to_json }}
+{% if (hermets_credentials | default([])) | length == 0 %}
+credentials: []
+{% else %}
+credentials:
+{% for cred in hermets_credentials %}
+  - name: {{ cred.name | to_json }}
+    hosts: {{ cred.hosts | to_json }}
+    header: {{ (cred.header | default('Authorization')) | to_json }}
+    placeholder: {{ (cred.placeholder | default('Bearer HERMETS_REPLACE_THIS')) | to_json }}
+    prefix: {{ (cred.prefix | default('Bearer ')) | to_json }}
+    secret_file: {{ (hermets_gatekeeper_secret_dir ~ '/' ~ cred.name ~ '.token') | to_json }}
+{% endfor %}
+{% endif %}
+firewall:
+  enabled: {{ (hermets_firewall_enabled | bool) | to_json }}
+  agent_uid: {{ hermets_agent_uid | int }}
+  table_family: {{ (hermets_firewall_table_family | default('inet')) | to_json }}
+  table_name: {{ (hermets_firewall_table_name | default('hermets')) | to_json }}
+  nft_binary: {{ (hermets_firewall_nft_binary | default('/usr/sbin/nft')) | to_json }}
+  tailscale_cidrs: {{ hermets_tailscale_cidrs | to_json }}
+  dns_servers: {{ hermets_dns_servers | to_json }}

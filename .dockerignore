@@ -1,0 +1,10 @@
+.git
+.github
+ansible
+cloud-init
+docs
+dist
+bin
+.tmp
+examples
+*.md

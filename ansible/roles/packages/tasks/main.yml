@@ -1,0 +1,17 @@
+---
+- name: Install requested and suggested Alpine packages
+  community.general.apk:
+    name: "{{ (hermets_requested_packages + hermets_suggested_packages + hermets_extra_packages) | unique }}"
+    state: present
+    update_cache: true
+
+- name: Verify required commands are available
+  ansible.builtin.command: "{{ item }}"
+  loop:
+    - tailscale version
+    - bwrap --version
+    - smbclient --version
+    - vim --version
+    - git --version
+    - sudo --version
+  changed_when: false

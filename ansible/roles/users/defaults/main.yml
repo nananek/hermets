@@ -1,0 +1,12 @@
+hermets_maintainer_user: maintainer
+hermets_maintainer_authorized_keys: []
+hermets_agent_user: agent
+hermets_agent_uid: 2001
+hermets_agent_gid: 2001
+hermets_agent_authorized_keys: []
+hermets_gatekeeper_user: gatekeeper
+hermets_gatekeeper_uid: 2002
+hermets_gatekeeper_gid: 2002
+hermets_shared_group: hermets
+hermets_shared_gid: 3000
+hermets_gatekeeper_home: /var/lib/hermets-gatekeeper

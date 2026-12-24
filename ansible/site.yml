@@ -1,0 +1,28 @@
+---
+- name: Provision hermets on an Alpine Cloud Init image
+  hosts: hermets
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: Validate required deployment variables
+      ansible.builtin.assert:
+        that:
+          - hermets_discord_allowed_user_ids is defined and (hermets_discord_allowed_user_ids | length) > 0
+          - (not (hermets_discord_enabled | default(true) | bool)) or (hermets_discord_bot_token is defined and (hermets_discord_bot_token | length) > 0 and hermets_discord_channel_id is defined and (hermets_discord_channel_id | length) > 0)
+          - (not (hermets_gatekeeper_tailscale_enabled | default(true) | bool)) or (hermets_gatekeeper_tailscale_authkey is defined and (hermets_gatekeeper_tailscale_authkey | length) > 0)
+          - hermets_agent_tailscale_authkey is defined and (hermets_agent_tailscale_authkey | length) > 0
+        fail_msg: >-
+          Required deployment variables are missing. Copy
+          ansible/group_vars/all/vault.yml.example to
+          ansible/group_vars/all/vault.yml, fill in the values, and encrypt it
+          with ansible-vault.
+      no_log: true
+
+  roles:
+    - role: common
+    - role: users
+    - role: packages
+    - role: hermets_gatekeeper
+    - role: hermets_tailscale
+    - role: hermets_agent

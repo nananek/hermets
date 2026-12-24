@@ -1,0 +1,53 @@
+---
+- name: Create hermets-agent configuration directory
+  ansible.builtin.file:
+    path: "{{ hermets_agent_env_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Create hermets-agent examples directory
+  ansible.builtin.file:
+    path: "{{ hermets_agent_examples_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Configure agent proxy and CA environment
+  ansible.builtin.template:
+    src: env.j2
+    dest: "{{ hermets_agent_env_dir }}/env"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Source agent environment from the agent login profile
+  ansible.builtin.template:
+    src: profile.j2
+    dest: "/home/{{ hermets_agent_user | default('agent') }}/.profile"
+    owner: "{{ hermets_agent_user | default('agent') }}"
+    group: "{{ hermets_agent_user | default('agent') }}"
+    mode: "0644"
+
+- name: Install MCP and sandbox examples
+  ansible.builtin.copy:
+    src: "examples/{{ item }}"
+    dest: "{{ hermets_agent_examples_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - mcp-servers.example.json
+    - bwrap-example.sh
+
+- name: Configure resolver to use allowed DNS servers
+  ansible.builtin.template:
+    src: resolv.conf.j2
+    dest: /etc/resolv.conf
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+  when: hermets_manage_resolv_conf | bool

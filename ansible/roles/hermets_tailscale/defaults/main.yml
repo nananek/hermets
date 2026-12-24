@@ -1,0 +1,6 @@
+hermets_tailscaled_service: tailscaled
+hermets_agent_tailscale_hostname: hermets-agent
+hermets_agent_tailscale_authkey: ""
+hermets_agent_tailscale_accept_dns: true
+hermets_agent_tailscale_accept_routes: false
+hermets_agent_tailscale_operator: ""

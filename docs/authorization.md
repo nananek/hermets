@@ -1,0 +1,79 @@
+# 認可
+
+## Discord bot を承認基盤にする理由
+
+Hermes は自分で外向き通信を要求できますが、その要求をそのまま許可すると「ネットつなぎ放題」と同じになります。quagent の認可モデルに合わせて、`hermets-gatekeeper` は申請を Discord のチャンネルへ投稿し、許可された人間がボタンで判断する形にしています。Discord bot のトークンとチャンネル ID、承認できるユーザー ID は Ansible Vault で管理します。
+
+## 申請から許可まで
+
+1. Hermes が MCP の `request_network_access` を呼ぶ
+2. `hermets-gatekeeper` がリクエスト ID、ドメイン、理由、要求 TTL、セッション ID を埋め込んだメッセージを Discord に投稿する
+3. `discord.allowed_user_ids` に含まれるユーザーが「Approve」または「Deny」を押す
+4. Approve の場合は `authorization.Manager` に許可が登録され、MCP の呼び出しが結果を返す
+5. プロキシは `policy.persistent_allow_domains` と有効な許可の両方を見て接続を許可する
+
+「Approve persistently」ボタンは、申請に `persistent: true` が付いていて、かつ `discord.allow_persistent_approval: true` のときだけ出ます。既定では無効です。
+
+承認ユーザーの一覧にないユーザーがボタンを押した場合、ephemeral メッセージで拒否され、リクエストの状態は変わりません。同じリクエストを二重に承認すると `request not found` になります。
+
+タイムアウト（既定 5 分）で申請は失敗し、Discord メッセージのボタンが外れて「denied / timeout」に更新されます。トークンや秘密は Discord に投稿しません。
+
+## 許可の期限
+
+- `discord.default_ttl`: 申請で TTL を指定しなかった場合の期限（既定 1 時間）
+- `discord.max_ttl`: 申請 TTL の上限（既定 24 時間）。超えた要求は上限に丸める
+- `discord.request_timeout`: Discord の応答を待つ時間（既定 5 分）
+- `discord.allow_persistent_approval`: 期限なしの承認を許可するか（既定 `false`）
+
+どの許可もドメインの完全一致、IP アドレス、または `*.example.com` 形式のワイルドカードで判定します。ワイルドカードはサブドメインだけに一致し、`example.com` 自体には一致しません。
+
+## 恒常的に使う MCP の扱い
+
+Hermes が常時使う MCP は、セッションごとに Discord で押すより、事前に許可したエンドポイントとして運用するほうが現実的です。その場合は次の2つを設定します。
+
+```yaml
+policy:
+  persistent_allow_domains:
+    - mcp.example.com
+credentials:
+  - name: example-mcp
+    hosts:
+      - mcp.example.com
+    secret_file: /etc/hermets-gatekeeper/secrets/example-mcp.token
+```
+
+`persistent_allow_domains` はネットワーク到達を恒常許可します。`credentials` はそのホスト向けの認証ヘッダーを差し替えます。両方を設定しないと、MCP のホストへ到達できてもトークンが書き換わらず、プレースホルダーのまま上流へ送ろうとしてプロキシが拒否します。
+
+恒常許可ドメインを追加するときは Ansible Vault の `hermets_persistent_allow_domains` と、必要なら `hermets_credentials` を更新してプレイブックを再実行します。
+
+## MCP ツールの引数
+
+### `request_network_access`
+
+| 引数 | 必須 | 説明 |
+| --- | --- | --- |
+| `domains` | はい | 完全なホスト名、IP、または `*.example.com` の配列（最大 20） |
+| `reason` | はい | 承認者に表示する理由（最大 1000 文字） |
+| `ttl_seconds` | いいえ | 希望する期限（秒）。サーバーの上限に丸める |
+| `persistent` | いいえ | 期限なしの許可を要求する。既定の設定では拒否される |
+| `session_id` | いいえ | 監査用のセッション ID。省略時は接続ごとのランダム ID |
+
+結果は `approved`、`request_id`、`domains`、許可された場合は `grant_id`、`persistent`、`expires_at`、`approver_id` を返します。拒否はツールエラーではなく `approved: false` として返ります。
+
+### `list_network_access`
+
+`persistent_allow_domains` と有効な `grants` を返します。期限切れの許可はここで削除され、状態ファイルにも保存し直されます。
+
+### `revoke_network_access`
+
+`grant_id` を指定して許可を取り消します。恒常許可ドメインは設定ファイル側なのでこのツールでは消せません。
+
+### `list_credential_routes`
+
+`proxy_url`、各ルートの `name`、`hosts`、`header`、`placeholder` を返します。実際のトークンや秘密ファイルのパスは返しません。
+
+## Discord ボットの設定
+
+Discord Developer Portal で bot を作り、Message Content Intent は不要です。必要なのはギルドのチャンネルへメッセージを投稿する権限と、ボタンのインタラクションを受け取る権限です。`hermets-gatekeeper` は `IntentsGuilds | IntentDirectMessages` だけを要求します。
+
+Discord を無効にした構成 (`discord.enabled: false`) では、`request_network_access` は「discord approvals are disabled」で失敗します。恒常許可ドメインと認証情報差し替えだけで動かしたい検証向けの設定ですが、本番では無効にしないでください。

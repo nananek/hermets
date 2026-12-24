@@ -1,0 +1,6 @@
+hermets_manage_apk_repositories: true
+hermets_base_packages:
+  - sudo
+  - python3
+  - ca-certificates
+  - openssh

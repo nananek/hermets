@@ -1,0 +1,37 @@
+# Copy to group_vars/all/vault.yml, replace placeholders, and encrypt:
+#   ansible-vault encrypt group_vars/all/vault.yml
+hermets_discord_bot_token: "REPLACE_WITH_DISCORD_BOT_TOKEN"
+hermets_discord_channel_id: "REPLACE_WITH_DISCORD_CHANNEL_ID"
+hermets_discord_allowed_user_ids:
+  - "REPLACE_WITH_DISCORD_USER_ID"
+hermets_discord_request_timeout: 5m
+hermets_discord_default_ttl: 1h
+hermets_discord_max_ttl: 24h
+hermets_discord_allow_persistent_approval: false
+
+# Both Tailscale nodes are separate from each other:
+# - gatekeeper: embedded tsnet node inside hermets-gatekeeper
+# - agent: host tailscaled used by Hermes
+hermets_gatekeeper_tailscale_authkey: "tskey-auth-REPLACE_GATEKEEPER_KEY"
+hermets_agent_tailscale_authkey: "tskey-auth-REPLACE_AGENT_KEY"
+
+# Domains allowed persistently without a per-request Discord approval.
+# Use this for MCP endpoints that Hermes must reach continuously.
+hermets_persistent_allow_domains: []
+
+# Persistent MCP endpoints whose Authorization header is rewritten by the
+# gatekeeper proxy after TLS interception.
+# Hermes sends "Authorization: Bearer HERMETS_REPLACE_THIS" and never sees "secret".
+hermets_credentials: []
+# hermets_credentials:
+#   - name: example-mcp
+#     hosts:
+#       - mcp.example.com
+#     header: Authorization
+#     placeholder: "Bearer HERMETS_REPLACE_THIS"
+#     prefix: "Bearer "
+#     secret: "REPLACE_WITH_REAL_TOKEN"
+
+# Optional SSH keys for maintainer/agent if not already installed by cloud-init.
+hermets_maintainer_authorized_keys: []
+hermets_agent_authorized_keys: []

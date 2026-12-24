@@ -1,0 +1,57 @@
+---
+- name: Require a Tailscale auth key for the agent node
+  ansible.builtin.assert:
+    that:
+      - hermets_agent_tailscale_authkey | length > 0
+    fail_msg: >-
+      Set hermets_agent_tailscale_authkey in the vault. This host runs a
+      separate Tailscale node from the embedded tsnet node in hermets-gatekeeper.
+    quiet: true
+
+- name: Enable and start tailscaled
+  ansible.builtin.service:
+    name: "{{ hermets_tailscaled_service }}"
+    enabled: true
+    state: started
+
+- name: Read current Tailscale status
+  ansible.builtin.command:
+    argv:
+      - tailscale
+      - status
+      - --json
+  register: hermets_agent_tailscale_status
+  changed_when: false
+  failed_when: false
+
+- name: Determine current Tailscale backend state
+  ansible.builtin.set_fact:
+    hermets_agent_tailscale_state: >-
+      {{
+        (hermets_agent_tailscale_status.stdout | from_json).BackendState
+        if (hermets_agent_tailscale_status.rc == 0 and (hermets_agent_tailscale_status.stdout | length) > 0)
+        else ''
+      }}
+
+- name: Connect the agent Tailscale node
+  ansible.builtin.command:
+    argv:
+      - tailscale
+      - up
+      - "--authkey={{ hermets_agent_tailscale_authkey }}"
+      - "--hostname={{ hermets_agent_tailscale_hostname }}"
+      - "--accept-dns={{ 'true' if (hermets_agent_tailscale_accept_dns | bool) else 'false' }}"
+      - "--accept-routes={{ 'true' if (hermets_agent_tailscale_accept_routes | bool) else 'false' }}"
+  no_log: true
+  when: hermets_agent_tailscale_state != 'Running'
+
+- name: Allow the agent user to use the tailscale CLI
+  ansible.builtin.command:
+    argv:
+      - tailscale
+      - set
+      - "--operator={{ hermets_agent_tailscale_operator }}"
+  changed_when: false
+  when:
+    - hermets_agent_tailscale_operator | length > 0
+    - hermets_agent_tailscale_state != ''
