@@ -103,13 +103,16 @@ func TestLoadRejectsUnsafeSettings(t *testing.T) {
 }
 
 func TestLoadAllowsSelfHostedDiscordEndpoint(t *testing.T) {
-	body := strings.Replace(minimalConfig, "discord:\n", "discord:\n  endpoint: https://discord.example.test/\n", 1)
+	body := strings.Replace(minimalConfig, "discord:\n", "discord:\n  endpoint: https://discord.example.test/\n  api_version: \"10\"\n", 1)
 	cfg, err := Load(writeConfig(t, body))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if cfg.Discord.Endpoint != "https://discord.example.test/" {
 		t.Fatalf("discord endpoint = %q", cfg.Discord.Endpoint)
+	}
+	if cfg.Discord.APIVersion != "10" {
+		t.Fatalf("discord api_version = %q", cfg.Discord.APIVersion)
 	}
 }
 

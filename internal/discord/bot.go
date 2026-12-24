@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -18,21 +19,30 @@ import (
 type Config struct {
 	Token          string
 	Endpoint       string
+	APIVersion     string
 	ChannelID      string
 	AllowedUserIDs []string
 }
 
-// ConfigureEndpoint points discordgo at a Discord-compatible server. An
-// empty endpoint leaves discordgo's built-in discord.com URLs untouched.
-func ConfigureEndpoint(base string) error {
+// ConfigureEndpoint points discordgo at a Discord-compatible server and API
+// version. An empty endpoint uses the official discord.com host.
+func ConfigureEndpoint(base, apiVersion string) error {
 	base = strings.TrimSpace(base)
 	if base == "" {
-		return nil
+		base = "https://discord.com/"
 	}
 	u, err := url.Parse(base)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
 		return fmt.Errorf("invalid discord endpoint %q", base)
 	}
+	apiVersion = strings.TrimSpace(apiVersion)
+	if apiVersion == "" {
+		apiVersion = "9"
+	}
+	if !regexp.MustCompile(`^[0-9]+$`).MatchString(apiVersion) {
+		return fmt.Errorf("invalid discord API version %q", apiVersion)
+	}
+	discordgo.APIVersion = apiVersion
 	base = strings.TrimRight(base, "/") + "/"
 	discordgo.EndpointDiscord = base
 	discordgo.EndpointAPI = base + "api/v" + discordgo.APIVersion + "/"
@@ -82,7 +92,7 @@ func NewBot(cfg Config, logger *slog.Logger) (*Bot, error) {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	if err := ConfigureEndpoint(cfg.Endpoint); err != nil {
+	if err := ConfigureEndpoint(cfg.Endpoint, cfg.APIVersion); err != nil {
 		return nil, err
 	}
 	session, err := discordgo.New("Bot " + cfg.Token)

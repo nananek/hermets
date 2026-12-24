@@ -25,6 +25,7 @@ tailscale:
 discord:
   enabled: true
   endpoint: ""
+  api_version: "9"
   token_file: /etc/hermets-gatekeeper/discord-token
   channel_id: "123456789012345678"
   allowed_user_ids:

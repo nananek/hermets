@@ -29,6 +29,8 @@ hermets_discord_enabled: true
 # Empty uses the official Discord API/Gateway. For a self-hosted
 # Discord-compatible server, set its base URL, e.g. https://spacebar.example.com
 hermets_discord_endpoint: ""
+# Discord REST/Gateway API version (official discordgo default is 9).
+hermets_discord_api_version: "9"
 hermets_gatekeeper_tailscale_enabled: true
 hermets_gatekeeper_tailscale_hostname: hermets-gatekeeper
 hermets_gatekeeper_tailscale_listen: ":8080"

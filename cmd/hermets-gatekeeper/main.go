@@ -271,6 +271,7 @@ func run(ctx context.Context, cfg *config.Config, logger *slog.Logger) error {
 		bot, err = discord.NewBot(discord.Config{
 			Token:          token,
 			Endpoint:       cfg.Discord.Endpoint,
+			APIVersion:     cfg.Discord.APIVersion,
 			ChannelID:      cfg.Discord.ChannelID,
 			AllowedUserIDs: cfg.Discord.AllowedUserIDs,
 		}, logger)

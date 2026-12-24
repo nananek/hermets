@@ -20,6 +20,7 @@ tailscale:
 discord:
   enabled: {{ (hermets_discord_enabled | default(true) | bool) | to_json }}
   endpoint: {{ (hermets_discord_endpoint | default('')) | to_json }}
+  api_version: {{ (hermets_discord_api_version | default('9') | string) | to_json }}
   token_file: {{ hermets_gatekeeper_discord_token_file | to_json }}
   channel_id: {{ (hermets_discord_channel_id | default('') | string) | to_json }}
   allowed_user_ids: {{ (hermets_discord_allowed_user_ids | default([]) | map('string') | list) | to_json }}

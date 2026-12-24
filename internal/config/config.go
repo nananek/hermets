@@ -69,6 +69,7 @@ type TailscaleConfig struct {
 type DiscordConfig struct {
 	Enabled                 bool     `yaml:"enabled"`
 	Endpoint                string   `yaml:"endpoint"`
+	APIVersion              string   `yaml:"api_version"`
 	TokenFile               string   `yaml:"token_file"`
 	ChannelID               string   `yaml:"channel_id"`
 	AllowedUserIDs          []string `yaml:"allowed_user_ids"`
@@ -125,6 +126,7 @@ func Default() Config {
 		},
 		Discord: DiscordConfig{
 			Enabled:        true,
+			APIVersion:     "9",
 			RequestTimeout: Duration(5 * time.Minute),
 			DefaultTTL:     Duration(time.Hour),
 			MaxTTL:         Duration(24 * time.Hour),
@@ -308,6 +310,9 @@ func validateDiscord(d DiscordConfig) error {
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
 			return errors.New("discord.endpoint must be an http(s) base URL without query or fragment")
 		}
+	}
+	if d.APIVersion == "" || !regexp.MustCompile(`^[0-9]+$`).MatchString(d.APIVersion) {
+		return errors.New("discord.api_version must be a numeric API version such as 10")
 	}
 	return nil
 }
