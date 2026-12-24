@@ -14,9 +14,10 @@ hermets_discord_allow_persistent_approval: false
 # - agent: host tailscaled used by Hermes
 # Leave the gatekeeper key empty to authenticate the tsnet node through the
 # login URL written to /var/lib/hermets-gatekeeper/tailscale-status.json and
-# the service log. Set a key only when unattended provisioning is required.
+# the service log. Leave the agent key empty to skip automatic `tailscale up`
+# and authenticate the host manually later; setting either key is optional.
 hermets_gatekeeper_tailscale_authkey: ""
-hermets_agent_tailscale_authkey: "tskey-auth-REPLACE_AGENT_KEY"
+hermets_agent_tailscale_authkey: ""
 
 # Domains allowed persistently without a per-request Discord approval.
 # Use this for MCP endpoints that Hermes must reach continuously.

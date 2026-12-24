@@ -61,13 +61,13 @@ ansible-galaxy collection install -r requirements.yml
 `vault.yml` には次の値を入れます。
 
 - Discord bot token、投稿先チャンネル ID、承認できる Discord ユーザー ID
-- Hermes が使うホスト側 `tailscaled` の Tailscale auth key
 - remote-gpg-agent の URL、CA 証明書、クライアント証明書、秘密鍵、署名鍵 fingerprint
+- (任意) Hermes が使うホスト側 `tailscaled` の Tailscale auth key
 - 恒常的に許可するドメイン `hermets_persistent_allow_domains`
 - 資格情報を差し替える MCP エンドポイント `hermets_credentials`
 - Hermes の MCP サーバー設定 `hermets_mcp_servers`
 
-`hermets_gatekeeper_tailscale_authkey` は省略できます。空の場合は初回起動時に tsnet ノードのログイン URL がログと `/var/lib/hermets-gatekeeper/tailscale-status.json` に出力されるので、ブラウザで開いて認証します。無人構築したい場合だけ auth key を設定してください。
+`hermets_gatekeeper_tailscale_authkey` は省略できます。空の場合は初回起動時に tsnet ノードのログイン URL がログと `/var/lib/hermets-gatekeeper/tailscale-status.json` に出力されるので、ブラウザで開いて認証します。`hermets_agent_tailscale_authkey` も省略でき、空の場合はホスト側 `tailscaled` の自動接続をスキップします。無人構築したい場合だけ auth key を設定してください。
 
 ### 4. プレイブックを実行する
 

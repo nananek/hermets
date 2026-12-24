@@ -1,13 +1,4 @@
 ---
-- name: Require a Tailscale auth key for the agent node
-  ansible.builtin.assert:
-    that:
-      - hermets_agent_tailscale_authkey | length > 0
-    fail_msg: >-
-      Set hermets_agent_tailscale_authkey in the vault. This host runs a
-      separate Tailscale node from the embedded tsnet node in hermets-gatekeeper.
-    quiet: true
-
 - name: Enable and start Tailscale service
   ansible.builtin.service:
     name: "{{ hermets_tailscaled_service }}"
@@ -33,6 +24,16 @@
         else ''
       }}
 
+- name: Warn when the agent Tailscale auth key is not configured
+  ansible.builtin.debug:
+    msg: >-
+      hermets_agent_tailscale_authkey is empty. Skipping automatic
+      `tailscale up`. Set it in vault.yml and rerun, or authenticate manually
+      on the host with `tailscale up`.
+  when:
+    - hermets_agent_tailscale_state != 'Running'
+    - (hermets_agent_tailscale_authkey | default('') | length) == 0
+
 - name: Connect the agent Tailscale node
   ansible.builtin.command:
     argv:
@@ -43,7 +44,9 @@
       - "--accept-dns={{ 'true' if (hermets_agent_tailscale_accept_dns | bool) else 'false' }}"
       - "--accept-routes={{ 'true' if (hermets_agent_tailscale_accept_routes | bool) else 'false' }}"
   no_log: true
-  when: hermets_agent_tailscale_state != 'Running'
+  when:
+    - hermets_agent_tailscale_state != 'Running'
+    - (hermets_agent_tailscale_authkey | default('') | length) > 0
 
 - name: Allow the agent user to use the tailscale CLI
   ansible.builtin.command:

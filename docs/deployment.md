@@ -58,7 +58,7 @@ ansible-vault encrypt group_vars/all/vault.yml
 | `hermets_discord_channel_id` | 承認メッセージを投稿するチャンネル ID |
 | `hermets_discord_allowed_user_ids` | 承認できる Discord ユーザー ID の配列 |
 | `hermets_gatekeeper_tailscale_authkey` | 任意。空なら tsnet ノードをログイン URL で認証する。無人構築する場合だけ設定する |
-| `hermets_agent_tailscale_authkey` | ホスト `tailscaled` 用 auth key（必須） |
+| `hermets_agent_tailscale_authkey` | 任意。ホスト `tailscaled` 用 auth key。空なら自動接続をスキップ |
 | `hermets_rga_url` / `hermets_rga_ca_cert` / `hermets_rga_client_cert` / `hermets_rga_client_key` | remote-gpg-agent の mTLS 接続情報（`hermets_rga_enabled` が true のとき必須） |
 | `hermets_rga_default_key_fingerprint` | remote-gpg-agent の署名鍵 fingerprint（git 署名を有効にするとき必須） |
 | `hermets_rga_server_fingerprint_sha256` / `hermets_rga_timeout_sec` | 任意。サーバ証明書の pin と承認待ちタイムアウト |
@@ -69,7 +69,7 @@ ansible-vault encrypt group_vars/all/vault.yml
 
 `hermets_rga_enabled`、`hermets_rga_git_signing_enabled`、`hermets_mcp_enabled` は `vars.yml` で無効にできます。MCP サーバーに `credential` を書くと、ゲートキーパーの恒常許可とヘッダー差し替えルートも自動で登録されます。詳しい書式は [remote-gpg-agent.md](remote-gpg-agent.md) と [mcp.md](mcp.md) にあります。
 
-`hermets_agent_tailscale_authkey` は必須です。`hermets_gatekeeper_tailscale_authkey` は空にでき、その場合は初回起動時に tsnet のログイン URL が出力されます。2 つのノードは別名（既定 `hermets-gatekeeper` と `hermets-agent`）で登録されます。
+`hermets_agent_tailscale_authkey` と `hermets_gatekeeper_tailscale_authkey` はどちらも空にできます。gatekeeper は初回起動時に tsnet のログイン URL が出力され、agent は自動接続をスキップするので、必要に応じてホストで `tailscale up` を実行してください。2 つのノードは別名（既定 `hermets-gatekeeper` と `hermets-agent`）で登録されます。
 
 ## 実行
 

@@ -72,7 +72,7 @@ Hermes が Unix socket を直接扱えない場合は、`socat UNIX-CONNECT:/run
 
 Tailscale は2つの独立したノードとして動きます。
 
-- `hermets-agent`: ホストの `tailscaled` が担当する Hermes 用ノード。`hermets_agent_tailscale_authkey` で接続する
+- `hermets-agent`: ホストの `tailscaled` が担当する Hermes 用ノード。`hermets_agent_tailscale_authkey` が設定されていれば自動で接続する (空ならスキップ)
 - `hermets-gatekeeper`: `hermets-gatekeeper` に埋め込んだ `tsnet.Server` が担当するノード。状態を `/var/lib/hermets-gatekeeper/tsnet` に保存する
 
 `hermets-gatekeeper` ノードは auth key が設定されていればそれで接続します。auth key ファイルがない場合は URL 認証へ切り替わります。`tsnet` の `BrowseToURL` を監視し、ログイン URL をサービスログと `/var/lib/hermets-gatekeeper/tailscale-status.json`（`0600`）へ書き、認証後の状態と Tailscale IP も同じファイルへ更新します。ログイン URL は `agent` 向け MCP には返しません。
