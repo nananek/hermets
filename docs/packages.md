@@ -44,7 +44,7 @@
 | `libstdc++` | Hermes の Node.js バイナリが使う C++ ランタイム |
 | `nodejs` / `npm` | Hermes の TUI とブラウザツール用。バージョンが不足する場合はインストーラーが管理 Node.js を入れる |
 
-`uv` は `python3` と `py3-pip` を入れるのに合わせて、パッケージロールから `pip3 install uv` で導入します。`uv --version` が通ることをプレイブックで確認します。
+`uv` は `python3` と `py3-pip` を入れるのに合わせて、パッケージロールから `pip3 install uv` で導入します。`uv --version` が通ることをプレイブックで確認します。Ansible の `pip` モジュールが `packaging` を要求するため、`py3-packaging` は `common` ロールの基本パッケージで先に入れます。
 
 ## 追加候補
 
