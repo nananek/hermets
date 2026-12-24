@@ -1,0 +1,56 @@
+hermets_gatekeeper_user: gatekeeper
+hermets_gatekeeper_group: gatekeeper
+hermets_shared_group: hermets
+hermets_agent_uid: 2001
+hermets_proxy_listen: 127.0.0.1:18080
+hermets_mcp_socket: /run/hermets-gatekeeper/mcp.sock
+hermets_mcp_socket_mode: "0660"
+hermets_allowed_ports:
+  - 80
+  - 443
+hermets_dns_servers:
+  - 100.100.100.100
+  - 1.1.1.1
+hermets_tailscale_cidrs:
+  - 100.64.0.0/10
+  - fd7a:115c:a1e0::/48
+hermets_firewall_enabled: true
+hermets_firewall_table_family: inet
+hermets_firewall_table_name: hermets
+hermets_firewall_nft_binary: /usr/sbin/nft
+
+hermets_gatekeeper_install_dir: /opt/hermets-gatekeeper
+hermets_gatekeeper_bin_dir: /opt/hermets-gatekeeper/bin
+hermets_gatekeeper_bin_path: /opt/hermets-gatekeeper/bin/hermets-gatekeeper
+hermets_gatekeeper_config_dir: /etc/hermets-gatekeeper
+hermets_gatekeeper_config_path: /etc/hermets-gatekeeper/config.yaml
+hermets_gatekeeper_secret_dir: /etc/hermets-gatekeeper/secrets
+hermets_gatekeeper_state_dir: /var/lib/hermets-gatekeeper
+hermets_gatekeeper_log_dir: /var/log/hermets-gatekeeper
+hermets_gatekeeper_ca_cert: /etc/hermets-gatekeeper/ca.crt
+hermets_gatekeeper_ca_key: /etc/hermets-gatekeeper/ca.key
+hermets_gatekeeper_ca_public_cert: /usr/local/share/ca-certificates/hermets-gatekeeper-ca.crt
+hermets_gatekeeper_discord_token_file: /etc/hermets-gatekeeper/discord-token
+hermets_gatekeeper_tsnet_authkey_file: /etc/hermets-gatekeeper/tailscale-authkey
+hermets_gatekeeper_nft_file: /etc/hermets-gatekeeper/nftables.nft
+hermets_gatekeeper_log_level: info
+hermets_gatekeeper_binary: "{{ playbook_dir }}/../dist/hermets-gatekeeper-linux-{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_architecture] }}"
+
+hermets_gatekeeper_tailscale_enabled: true
+hermets_gatekeeper_tailscale_hostname: hermets-gatekeeper
+hermets_gatekeeper_tailscale_listen: ":8080"
+hermets_gatekeeper_tailscale_control_url: ""
+hermets_gatekeeper_tailscale_proxy_egress: false
+
+hermets_discord_enabled: true
+hermets_discord_channel_id: ""
+hermets_discord_allowed_user_ids: []
+hermets_discord_request_timeout: 5m
+hermets_discord_default_ttl: 1h
+hermets_discord_max_ttl: 24h
+hermets_discord_allow_persistent_approval: false
+hermets_discord_bot_token: ""
+
+hermets_persistent_allow_domains: []
+hermets_credentials: []
+hermets_gatekeeper_tailscale_authkey: ""

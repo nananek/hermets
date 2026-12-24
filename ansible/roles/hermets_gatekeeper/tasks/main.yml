@@ -1,0 +1,188 @@
+---
+- name: Validate gatekeeper binary exists on controller
+  ansible.builtin.stat:
+    path: "{{ hermets_gatekeeper_binary }}"
+  delegate_to: localhost
+  become: false
+  run_once: true
+  register: hermets_gatekeeper_binary_stat
+
+- name: Fail when gatekeeper binary has not been built
+  ansible.builtin.assert:
+    that:
+      - hermets_gatekeeper_binary_stat.stat.exists
+      - hermets_gatekeeper_binary_stat.stat.isreg
+    fail_msg: >-
+      Gatekeeper binary not found at {{ hermets_gatekeeper_binary }}.
+      Run `make release` from the repository root before running Ansible.
+  run_once: true
+
+- name: Validate credential definitions
+  ansible.builtin.assert:
+    that:
+      - item.name is defined
+      - item.name is match('^[a-z0-9][a-z0-9_-]{0,63}$')
+      - item.hosts is defined and (item.hosts | length) > 0
+      - item.secret is defined and (item.secret | length) > 0
+    fail_msg: "Each hermets_credentials item needs a valid name, hosts and secret."
+  loop: "{{ hermets_credentials | default([]) }}"
+  no_log: true
+
+- name: Create gatekeeper install directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ hermets_gatekeeper_install_dir }}", owner: root, group: "{{ hermets_gatekeeper_group }}", mode: "0750" }
+    - { path: "{{ hermets_gatekeeper_bin_dir }}", owner: root, group: "{{ hermets_gatekeeper_group }}", mode: "0750" }
+    - { path: "{{ hermets_gatekeeper_config_dir }}", owner: root, group: "{{ hermets_gatekeeper_group }}", mode: "0750" }
+    - { path: "{{ hermets_gatekeeper_secret_dir }}", owner: "{{ hermets_gatekeeper_user }}", group: "{{ hermets_gatekeeper_group }}", mode: "0700" }
+    - { path: "{{ hermets_gatekeeper_state_dir }}", owner: "{{ hermets_gatekeeper_user }}", group: "{{ hermets_gatekeeper_group }}", mode: "0750" }
+    - { path: "{{ hermets_gatekeeper_log_dir }}", owner: "{{ hermets_gatekeeper_user }}", group: "{{ hermets_gatekeeper_group }}", mode: "0750" }
+
+- name: Install hermets-gatekeeper binary
+  ansible.builtin.copy:
+    src: "{{ hermets_gatekeeper_binary }}"
+    dest: "{{ hermets_gatekeeper_bin_path }}"
+    owner: root
+    group: "{{ hermets_gatekeeper_group }}"
+    mode: "0750"
+  notify: Restart hermets-gatekeeper
+
+- name: Check current file capabilities
+  ansible.builtin.command: "getcap {{ hermets_gatekeeper_bin_path }}"
+  register: hermets_gatekeeper_getcap
+  changed_when: false
+  failed_when: false
+
+- name: Grant CAP_NET_ADMIN to gatekeeper binary
+  ansible.builtin.command: "setcap cap_net_admin+ep {{ hermets_gatekeeper_bin_path }}"
+  when: "'cap_net_admin' not in hermets_gatekeeper_getcap.stdout"
+
+- name: Install Discord bot token file
+  ansible.builtin.copy:
+    dest: "{{ hermets_gatekeeper_discord_token_file }}"
+    content: "{{ hermets_discord_bot_token }}\n"
+    owner: "{{ hermets_gatekeeper_user }}"
+    group: "{{ hermets_gatekeeper_group }}"
+    mode: "0600"
+  no_log: true
+  when: hermets_discord_bot_token | length > 0
+  notify: Restart hermets-gatekeeper
+
+- name: Install tsnet auth key file
+  ansible.builtin.copy:
+    dest: "{{ hermets_gatekeeper_tsnet_authkey_file }}"
+    content: "{{ hermets_gatekeeper_tailscale_authkey }}\n"
+    owner: "{{ hermets_gatekeeper_user }}"
+    group: "{{ hermets_gatekeeper_group }}"
+    mode: "0600"
+  no_log: true
+  when: (hermets_gatekeeper_tailscale_enabled | bool) and (hermets_gatekeeper_tailscale_authkey | length > 0)
+  notify: Restart hermets-gatekeeper
+
+- name: Install persistent MCP credential files
+  ansible.builtin.copy:
+    dest: "{{ hermets_gatekeeper_secret_dir }}/{{ item.name }}.token"
+    content: "{{ item.secret }}\n"
+    owner: "{{ hermets_gatekeeper_user }}"
+    group: "{{ hermets_gatekeeper_group }}"
+    mode: "0600"
+  loop: "{{ hermets_credentials | default([]) }}"
+  loop_control:
+    label: "{{ item.name }}"
+  no_log: true
+  notify: Restart hermets-gatekeeper
+
+- name: Render hermets-gatekeeper configuration
+  ansible.builtin.template:
+    src: config.yaml.j2
+    dest: "{{ hermets_gatekeeper_config_path }}"
+    owner: root
+    group: "{{ hermets_gatekeeper_group }}"
+    mode: "0640"
+  notify: Restart hermets-gatekeeper
+
+- name: Generate gatekeeper MITM CA
+  ansible.builtin.command:
+    argv:
+      - "{{ hermets_gatekeeper_bin_path }}"
+      - gen-ca
+      - --cert
+      - "{{ hermets_gatekeeper_ca_cert }}"
+      - --key
+      - "{{ hermets_gatekeeper_ca_key }}"
+  args:
+    creates: "{{ hermets_gatekeeper_ca_cert }}"
+
+- name: Set MITM CA certificate permissions
+  ansible.builtin.file:
+    path: "{{ hermets_gatekeeper_ca_cert }}"
+    owner: root
+    group: "{{ hermets_gatekeeper_group }}"
+    mode: "0644"
+
+- name: Set MITM CA private key permissions
+  ansible.builtin.file:
+    path: "{{ hermets_gatekeeper_ca_key }}"
+    owner: "{{ hermets_gatekeeper_user }}"
+    group: "{{ hermets_gatekeeper_group }}"
+    mode: "0600"
+
+- name: Install MITM CA certificate into system trust store
+  ansible.builtin.copy:
+    src: "{{ hermets_gatekeeper_ca_cert }}"
+    dest: "{{ hermets_gatekeeper_ca_public_cert }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0644"
+  notify: update ca certificates
+
+- name: Render nftables rules
+  ansible.builtin.command:
+    argv:
+      - "{{ hermets_gatekeeper_bin_path }}"
+      - print-firewall
+      - --config
+      - "{{ hermets_gatekeeper_config_path }}"
+  register: hermets_gatekeeper_nft_render
+  changed_when: false
+  when: hermets_firewall_enabled | bool
+
+- name: Install hermets nftables rules file
+  ansible.builtin.copy:
+    dest: "{{ hermets_gatekeeper_nft_file }}"
+    content: "{{ hermets_gatekeeper_nft_render.stdout }}\n"
+    owner: root
+    group: root
+    mode: "0644"
+  when: hermets_firewall_enabled | bool
+  notify: Restart hermets-gatekeeper
+
+- name: Install hermets-gatekeeper OpenRC service
+  ansible.builtin.template:
+    src: hermets-gatekeeper.init.j2
+    dest: /etc/init.d/hermets-gatekeeper
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Restart hermets-gatekeeper
+
+- name: Validate generated configuration
+  ansible.builtin.command:
+    argv:
+      - "{{ hermets_gatekeeper_bin_path }}"
+      - check-config
+      - --config
+      - "{{ hermets_gatekeeper_config_path }}"
+  changed_when: false
+
+- name: Enable and start hermets-gatekeeper service
+  ansible.builtin.service:
+    name: hermets-gatekeeper
+    enabled: true
+    state: started

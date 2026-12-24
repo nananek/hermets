@@ -1,0 +1,42 @@
+# Non-secret deployment settings. Put tokens and per-deployment secrets in
+# group_vars/all/vault.yml (see vault.yml.example) and encrypt it with ansible-vault.
+hermets_apk_mirror: "https://dl-cdn.alpinelinux.org/alpine"
+
+hermets_maintainer_user: maintainer
+hermets_maintainer_authorized_keys: []
+hermets_agent_user: agent
+hermets_agent_uid: 2001
+hermets_agent_gid: 2001
+hermets_agent_authorized_keys: []
+hermets_gatekeeper_user: gatekeeper
+hermets_gatekeeper_uid: 2002
+hermets_gatekeeper_gid: 2002
+hermets_shared_group: hermets
+hermets_shared_gid: 3000
+
+hermets_proxy_listen: 127.0.0.1:18080
+hermets_mcp_socket: /run/hermets-gatekeeper/mcp.sock
+hermets_mcp_socket_mode: "0660"
+hermets_allowed_ports:
+  - 80
+  - 443
+hermets_dns_servers:
+  - 100.100.100.100
+  - 1.1.1.1
+hermets_manage_resolv_conf: true
+
+hermets_discord_enabled: true
+hermets_gatekeeper_tailscale_enabled: true
+hermets_gatekeeper_tailscale_hostname: hermets-gatekeeper
+hermets_gatekeeper_tailscale_listen: ":8080"
+hermets_gatekeeper_tailscale_control_url: ""
+hermets_gatekeeper_tailscale_proxy_egress: false
+
+hermets_agent_tailscale_hostname: hermets-agent
+hermets_agent_tailscale_accept_routes: false
+
+hermets_firewall_enabled: true
+hermets_tailscale_cidrs:
+  - 100.64.0.0/10
+  - fd7a:115c:a1e0::/48
+hermets_gatekeeper_log_level: info

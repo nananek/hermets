@@ -1,0 +1,88 @@
+# アーキテクチャ
+
+## ユーザーと権限
+
+| ユーザー | 用途 | 権限 |
+| --- | --- | --- |
+| `maintainer` | Ansible の SSH ログインと実行 | `wheel` 所属、`/etc/sudoers.d/20-maintainer` で `NOPASSWD:ALL` |
+| `agent` | Hermes の実行（非特権） | UID/GID 2001、補助グループ `hermets`、sudo なし |
+| `gatekeeper` | `hermets-gatekeeper` デーモン | UID/GID 2002、ログインシェル `/sbin/nologin`、補助グループ `hermets` |
+| `root` | OS と `tailscaled` | `/etc/init.d/hermets-gatekeeper` の `start_pre` で nftables を適用 |
+
+`hermets` グループは Unix socket の所有グループです。`agent` と `gatekeeper` だけが所属し、socket は `0660` で作られます。`gatekeeper` の状態ディレクトリ、秘密ファイル、設定ディレクトリは `agent` から読めない権限にします。
+
+`hermets-gatekeeper` バイナリは `root:gatekeeper` の `0750` で、ディレクトリ `/opt/hermets-gatekeeper` も `0750 root:gatekeeper` です。`agent` はグループに入っていないため実行できません。ファイルケーパビリティ `cap_net_admin+ep` は `gatekeeper` が起動したときだけ有効になります。
+
+## プロセス構成
+
+```text
+┌──────────────────────── agent (UID 2001) ─────────────────────────┐
+│ Hermes                                                            │
+│  ├─ HTTPS_PROXY=http://127.0.0.1:18080                           │
+│  ├─ UNIX /run/hermets-gatekeeper/mcp.sock                        │
+│  └─ tailscaled 経由の tailnet 通信 (ホストノード hermets-agent)    │
+└───────────────────────────────────────────────────────────────────┘
+                 │ loopback TCP / Unix socket
+┌─────────────────▼──────────── gatekeeper (UID 2002) ──────────────┐
+│ hermets-gatekeeper                                               │
+│  ├─ MCP server (Unix socket, SO_PEERCRED で UID を確認)            │
+│  ├─ HTTP(S) proxy (127.0.0.1:18080, 許可確認, MITM, Bearer 差替え) │
+│  ├─ Discord bot (承認メッセージとボタン操作)                        │
+│  ├─ tsnet node (ホストの tailscaled とは別ノード hermets-gatekeeper) │
+│  └─ nftables 適用 (CAP_NET_ADMIN)                                 │
+└───────────────────────────────────────────────────────────────────┘
+```
+
+## 外向き通信の制御
+
+`hermets-gatekeeper` は専用テーブル `inet hermets` の `output` フックに、`agent` の UID だけを対象にしたルールを作ります。
+
+- ループバック (`127.0.0.0/8`, `::1/128`) への通信を許可する
+- Tailscale の CGNAT 範囲 (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) への通信を許可する
+- 設定した DNS サーバーの UDP/TCP 53 を許可する
+- それ以外の `agent` 発の通信をカウンタ付きで破棄する
+
+`gatekeeper`、`maintainer`、`root` の通信はこのルールの対象外です。`tailscaled` は root で動くため、その制御通信や暗号化トンネルは制限されません。Hermes が tailnet 内のノードへ直接接続する経路は許可されます。
+
+インターネット向けの HTTP/HTTPS は、`agent` の環境変数 `HTTP_PROXY` / `HTTPS_PROXY` で `127.0.0.1:18080` に向けます。プロキシは接続先ホストとポートを確認し、許可されたドメインだけを通します。`agent` の直接通信は nftables で落ちるので、プロキシを無視するクライアントはインターネットへ出られません。
+
+OpenRC の `start_pre` が root で同じルールファイルを適用し、デーモン起動後にも `hermets-gatekeeper` が自分のケーパビリティで再適用します。サービスを停止してもルールは残すので、ゲートキーパーが落ちた状態で `agent` の通信が開くことはありません。ルールを外す場合は管理者が `nft delete table inet hermets` を実行します。
+
+## MCP サーバー
+
+Unix ドメインソケットは改行区切りの JSON-RPC 2.0（MCP の stdio トランスポートと同じフレーミング）を受け付けます。接続時に `SO_PEERCRED` で相手の UID を確認し、`server.allowed_uids` に含まれない接続を閉じます。
+
+提供するツールは次の4つです。
+
+- `request_network_access`: ドメイン、理由、任意の TTL と永続フラグを Discord 承認へ回す
+- `list_network_access`: 現在有効な許可と恒常許可リストを返す
+- `revoke_network_access`: 許可 ID を指定して取り消す
+- `list_credential_routes`: 認証情報差し替え対象のホストとプレースホルダーを返す（秘密は返さない）
+
+Hermes が Unix socket を直接扱えない場合は、`socat UNIX-CONNECT:/run/hermets-gatekeeper/mcp.sock STDIO` を MCP コマンドとして設定します。設定例は `/etc/hermets-agent/examples/mcp-servers.example.json` にあります。
+
+## 認証情報差し替えプロキシ
+
+プロキシは通常の HTTP フォワードプロキシと `CONNECT` を受け付けます。接続先が `credentials` に登録したホストに一致する場合だけ TLS を終端して HTTP を検査し、`Authorization: Bearer HERMETS_REPLACE_THIS` を設定済みの秘密トークンへ書き換えます。登録のないホストは TLS を検査せずトンネルするだけで、クライアントの証明書検証を変更しません。
+
+詳細は [credential-injection.md](credential-injection.md) を参照してください。
+
+## Tailscale ノード
+
+Tailscale は2つの独立したノードとして動きます。
+
+- `hermets-agent`: ホストの `tailscaled` が担当する Hermes 用ノード。`hermets_agent_tailscale_authkey` で接続する
+- `hermets-gatekeeper`: `hermets-gatekeeper` に埋め込んだ `tsnet.Server` が担当するノード。`hermets_gatekeeper_tailscale_authkey` で接続し、状態を `/var/lib/hermets-gatekeeper/tsnet` に保存する
+
+`tsnet` ノードは tailnet 内向けに `:8080` で `/healthz` と `/status` を公開します。`/status` はバージョン、有効な許可の数、保留中の承認数を返します。`tailscale.proxy_egress: true` にすると、プロキシの上流接続を `tsnet` ノードの `Dial` 経由にします。既定はホストの通常ネットワークです。
+
+## 状態ファイル
+
+- `/var/lib/hermets-gatekeeper/grants.json`: 有効な許可を JSON で保存する。`0600`、`gatekeeper:gatekeeper`
+- `/var/lib/hermets-gatekeeper/tsnet/`: `tsnet` のノード状態
+- `/etc/hermets-gatekeeper/ca.crt` と `ca.key`: MITM 用 CA。秘密鍵は `0600`
+- `/etc/hermets-gatekeeper/secrets/<name>.token`: 差し替え対象の秘密トークン。`0600`
+- `/etc/hermets-gatekeeper/config.yaml`: 設定。`0640 root:gatekeeper`
+- `/etc/hermets-gatekeeper/nftables.nft`: `print-firewall` が生成したルール
+
+保留中の承認リクエストはプロセス再起動で失われます。確定済みの期限内許可と恒常許可は `grants.json` から復元します。

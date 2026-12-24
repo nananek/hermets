@@ -1,0 +1,16 @@
+/bin/
+/dist/
+/.tmp/
+/.ansible/
+
+/ansible/inventory/hosts.yml
+/ansible/group_vars/all/vault.yml
+/ansible/*.retry
+/ansible/.ansible/
+
+/cloud-init/user-data.yaml
+/cloud-init/meta-data.yaml
+/cloud-init/seed.iso
+
+*.swp
+*.swo

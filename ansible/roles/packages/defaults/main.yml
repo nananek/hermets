@@ -1,0 +1,27 @@
+# Packages explicitly requested for the hermets base image.
+hermets_requested_packages:
+  - tailscale
+  - samba-client
+  - bubblewrap
+  - git
+  - openssh
+  - sudo
+  - vim
+
+# Suggested additions for auditing, MCP bridging and network control.
+hermets_suggested_packages:
+  - libcap
+  - nftables
+  - openresolv
+  - socat
+  - ca-certificates
+  - curl
+  - jq
+  - bash
+  - python3
+  - py3-pip
+  - rsync
+  - unzip
+
+# Add deployment-specific tools here (for example nodejs or uv).
+hermets_extra_packages: []

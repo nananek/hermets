@@ -1,0 +1,129 @@
+---
+- name: Create shared hermets group
+  ansible.builtin.group:
+    name: "{{ hermets_shared_group }}"
+    gid: "{{ hermets_shared_gid }}"
+    state: present
+
+- name: Create agent group
+  ansible.builtin.group:
+    name: "{{ hermets_agent_user }}"
+    gid: "{{ hermets_agent_gid }}"
+    state: present
+
+- name: Create gatekeeper group
+  ansible.builtin.group:
+    name: "{{ hermets_gatekeeper_user }}"
+    gid: "{{ hermets_gatekeeper_gid }}"
+    state: present
+
+- name: Create maintainer account with sudo membership
+  ansible.builtin.user:
+    name: "{{ hermets_maintainer_user }}"
+    comment: Hermets Ansible maintainer
+    groups:
+      - wheel
+    append: true
+    shell: /bin/ash
+    create_home: true
+    password: "!"
+    update_password: always
+    state: present
+
+- name: Create non-privileged agent account
+  ansible.builtin.user:
+    name: "{{ hermets_agent_user }}"
+    uid: "{{ hermets_agent_uid }}"
+    group: "{{ hermets_agent_user }}"
+    groups:
+      - "{{ hermets_shared_group }}"
+    append: true
+    comment: Hermes agent runtime account
+    home: "/home/{{ hermets_agent_user }}"
+    shell: /bin/ash
+    create_home: true
+    password: "!"
+    update_password: always
+    state: present
+
+- name: Create gatekeeper account with no interactive shell
+  ansible.builtin.user:
+    name: "{{ hermets_gatekeeper_user }}"
+    uid: "{{ hermets_gatekeeper_uid }}"
+    group: "{{ hermets_gatekeeper_user }}"
+    groups:
+      - "{{ hermets_shared_group }}"
+    append: true
+    comment: Hermets network gatekeeper daemon account
+    home: "{{ hermets_gatekeeper_home }}"
+    shell: /sbin/nologin
+    create_home: false
+    password: "!"
+    update_password: always
+    state: present
+
+- name: Ensure agent home directory is private
+  ansible.builtin.file:
+    path: "/home/{{ hermets_agent_user }}"
+    state: directory
+    owner: "{{ hermets_agent_user }}"
+    group: "{{ hermets_agent_user }}"
+    mode: "0700"
+
+- name: Ensure maintainer SSH directory exists
+  ansible.builtin.file:
+    path: "/home/{{ hermets_maintainer_user }}/.ssh"
+    state: directory
+    owner: "{{ hermets_maintainer_user }}"
+    group: "{{ hermets_maintainer_user }}"
+    mode: "0700"
+  when: hermets_maintainer_authorized_keys | length > 0
+
+- name: Install maintainer authorized keys
+  ansible.builtin.copy:
+    dest: "/home/{{ hermets_maintainer_user }}/.ssh/authorized_keys"
+    content: "{{ hermets_maintainer_authorized_keys | join('\n') }}\n"
+    owner: "{{ hermets_maintainer_user }}"
+    group: "{{ hermets_maintainer_user }}"
+    mode: "0600"
+  when: hermets_maintainer_authorized_keys | length > 0
+  no_log: true
+
+- name: Ensure agent SSH directory exists
+  ansible.builtin.file:
+    path: "/home/{{ hermets_agent_user }}/.ssh"
+    state: directory
+    owner: "{{ hermets_agent_user }}"
+    group: "{{ hermets_agent_user }}"
+    mode: "0700"
+  when: hermets_agent_authorized_keys | length > 0
+
+- name: Install agent authorized keys
+  ansible.builtin.copy:
+    dest: "/home/{{ hermets_agent_user }}/.ssh/authorized_keys"
+    content: "{{ hermets_agent_authorized_keys | join('\n') }}\n"
+    owner: "{{ hermets_agent_user }}"
+    group: "{{ hermets_agent_user }}"
+    mode: "0600"
+  when: hermets_agent_authorized_keys | length > 0
+  no_log: true
+
+- name: Ensure sudoers includes the drop-in directory
+  ansible.builtin.lineinfile:
+    path: /etc/sudoers
+    regexp: '^[#@]?includedir[[:space:]]+/etc/sudoers\.d'
+    line: "@includedir /etc/sudoers.d"
+    state: present
+    insertafter: EOF
+    validate: /usr/sbin/visudo -cf %s
+
+- name: Grant maintainer passwordless sudo
+  ansible.builtin.copy:
+    dest: "/etc/sudoers.d/20-{{ hermets_maintainer_user }}"
+    content: |
+      Defaults:{{ hermets_maintainer_user }} !requiretty
+      {{ hermets_maintainer_user }} ALL=(ALL) NOPASSWD:ALL
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s

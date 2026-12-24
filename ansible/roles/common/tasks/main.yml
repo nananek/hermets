@@ -1,0 +1,38 @@
+---
+- name: Verify the target is Alpine Linux
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'Alpine'
+      - ansible_facts['distribution'] == 'Alpine'
+    fail_msg: "hermets targets Alpine Linux Cloud Init images only."
+
+- name: Determine Alpine release branch
+  ansible.builtin.set_fact:
+    hermets_alpine_branch: "{{ ansible_facts['distribution_version'].split('.')[:2] | join('.') }}"
+
+- name: Validate Alpine release branch format
+  ansible.builtin.assert:
+    that:
+      - hermets_alpine_branch is match('^[0-9]+\.[0-9]+$')
+    fail_msg: "Could not determine Alpine branch from distribution_version={{ ansible_facts['distribution_version'] }}"
+
+- name: Configure main and community APK repositories
+  ansible.builtin.copy:
+    dest: /etc/apk/repositories
+    mode: "0644"
+    owner: root
+    group: root
+    content: |
+      {{ hermets_apk_mirror }}/v{{ hermets_alpine_branch }}/main
+      {{ hermets_apk_mirror }}/v{{ hermets_alpine_branch }}/community
+  when: hermets_manage_apk_repositories | bool
+
+- name: Install base packages required by Ansible and account setup
+  community.general.apk:
+    name: "{{ hermets_base_packages }}"
+    state: present
+    update_cache: true
+
+- name: Ensure CA certificate bundle is up to date
+  ansible.builtin.command: update-ca-certificates
+  changed_when: false

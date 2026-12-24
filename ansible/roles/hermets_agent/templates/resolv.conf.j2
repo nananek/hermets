@@ -1,0 +1,4 @@
+# Managed by hermets Ansible role
+{% for server in hermets_dns_servers %}
+nameserver {{ server }}
+{% endfor %}

@@ -1,0 +1,32 @@
+#cloud-config
+hostname: hermets
+disable_root: true
+ssh_pwauth: false
+
+users:
+  - name: maintainer
+    gecos: Hermets Ansible maintainer
+    shell: /bin/ash
+    lock_passwd: true
+    groups:
+      - wheel
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAA_REPLACE_WITH_YOUR_PUBLIC_KEY hermets-maintainer
+
+package_update: true
+package_upgrade: false
+packages:
+  - sudo
+  - python3
+  - ca-certificates
+  - openssh
+
+runcmd:
+  - >-
+    install -d -m 0750 /etc/sudoers.d &&
+    printf '%s\n' 'maintainer ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/10-maintainer &&
+    chmod 0440 /etc/sudoers.d/10-maintainer &&
+    (grep -q '^[#@]\?includedir[[:space:]]\+/etc/sudoers\.d' /etc/sudoers ||
+    printf '%s\n' '@includedir /etc/sudoers.d' >> /etc/sudoers) &&
+    visudo -cf /etc/sudoers.d/10-maintainer

@@ -1,0 +1,24 @@
+#!/sbin/openrc-run
+
+description="Hermets gatekeeper (Discord-authorized proxy and MCP server)"
+supervisor=supervise-daemon
+command="{{ hermets_gatekeeper_bin_path }}"
+command_args="run --config {{ hermets_gatekeeper_config_path }}"
+command_user="{{ hermets_gatekeeper_user }}:{{ hermets_gatekeeper_group }}"
+pidfile="/run/hermets-gatekeeper/hermets-gatekeeper.pid"
+output_log="{{ hermets_gatekeeper_log_dir }}/current.log"
+error_log="{{ hermets_gatekeeper_log_dir }}/current.log"
+respawn_delay=5
+
+depend() {
+    need net
+    after tailscaled
+}
+
+start_pre() {
+    checkpath --directory --owner {{ hermets_gatekeeper_user }}:{{ hermets_shared_group }} --mode 2750 /run/hermets-gatekeeper
+    checkpath --directory --owner {{ hermets_gatekeeper_user }}:{{ hermets_gatekeeper_group }} --mode 0750 {{ hermets_gatekeeper_log_dir }}
+{% if hermets_firewall_enabled | bool %}
+    {{ hermets_firewall_nft_binary | default('/usr/sbin/nft') }} -f {{ hermets_gatekeeper_nft_file }} || return 1
+{% endif %}
+}
