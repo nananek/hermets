@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -67,6 +68,7 @@ type TailscaleConfig struct {
 
 type DiscordConfig struct {
 	Enabled                 bool     `yaml:"enabled"`
+	Endpoint                string   `yaml:"endpoint"`
 	TokenFile               string   `yaml:"token_file"`
 	ChannelID               string   `yaml:"channel_id"`
 	AllowedUserIDs          []string `yaml:"allowed_user_ids"`
@@ -299,6 +301,12 @@ func validateDiscord(d DiscordConfig) error {
 		}
 		if d.ChannelID == "" {
 			return errors.New("discord.channel_id is required when discord is enabled")
+		}
+	}
+	if d.Endpoint != "" {
+		u, err := url.Parse(d.Endpoint)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
+			return errors.New("discord.endpoint must be an http(s) base URL without query or fragment")
 		}
 	}
 	return nil

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -16,8 +17,41 @@ import (
 
 type Config struct {
 	Token          string
+	Endpoint       string
 	ChannelID      string
 	AllowedUserIDs []string
+}
+
+// ConfigureEndpoint points discordgo at a Discord-compatible server. An
+// empty endpoint leaves discordgo's built-in discord.com URLs untouched.
+func ConfigureEndpoint(base string) error {
+	base = strings.TrimSpace(base)
+	if base == "" {
+		return nil
+	}
+	u, err := url.Parse(base)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("invalid discord endpoint %q", base)
+	}
+	base = strings.TrimRight(base, "/") + "/"
+	discordgo.EndpointDiscord = base
+	discordgo.EndpointAPI = base + "api/v" + discordgo.APIVersion + "/"
+	discordgo.EndpointGuilds = discordgo.EndpointAPI + "guilds/"
+	discordgo.EndpointChannels = discordgo.EndpointAPI + "channels/"
+	discordgo.EndpointUsers = discordgo.EndpointAPI + "users/"
+	discordgo.EndpointGateway = discordgo.EndpointAPI + "gateway"
+	discordgo.EndpointGatewayBot = discordgo.EndpointGateway + "/bot"
+	discordgo.EndpointWebhooks = discordgo.EndpointAPI + "webhooks/"
+	discordgo.EndpointStickers = discordgo.EndpointAPI + "stickers/"
+	discordgo.EndpointStageInstances = discordgo.EndpointAPI + "stage-instances"
+	discordgo.EndpointSKUs = discordgo.EndpointAPI + "skus"
+	discordgo.EndpointVoice = discordgo.EndpointAPI + "/voice/"
+	discordgo.EndpointVoiceRegions = discordgo.EndpointVoice + "regions"
+	discordgo.EndpointGuildCreate = discordgo.EndpointAPI + "guilds"
+	discordgo.EndpointApplications = discordgo.EndpointAPI + "applications"
+	discordgo.EndpointOAuth2 = discordgo.EndpointAPI + "oauth2/"
+	discordgo.EndpointOAuth2Applications = discordgo.EndpointOAuth2 + "applications"
+	return nil
 }
 
 type Decider interface {
@@ -47,6 +81,9 @@ func NewBot(cfg Config, logger *slog.Logger) (*Bot, error) {
 	}
 	if logger == nil {
 		logger = slog.Default()
+	}
+	if err := ConfigureEndpoint(cfg.Endpoint); err != nil {
+		return nil, err
 	}
 	session, err := discordgo.New("Bot " + cfg.Token)
 	if err != nil {

@@ -43,6 +43,7 @@ hermets_gatekeeper_tailscale_control_url: ""
 hermets_gatekeeper_tailscale_proxy_egress: false
 
 hermets_discord_enabled: true
+hermets_discord_endpoint: ""
 hermets_discord_channel_id: ""
 hermets_discord_allowed_user_ids: []
 hermets_discord_request_timeout: 5m

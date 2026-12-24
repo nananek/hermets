@@ -67,6 +67,8 @@ ansible-vault encrypt group_vars/all/vault.yml
 | `hermets_mcp_servers` | Hermes に設定する MCP サーバーのマップ |
 | `hermets_maintainer_authorized_keys` / `hermets_agent_authorized_keys` | 必要なら SSH 公開鍵を追加 |
 
+`hermets_discord_endpoint` は `vars.yml` で設定します。空なら公式 Discord を使います。セルフホストの Discord 互換サーバー（Spacebar など）を使う場合は、そのベース URL（例: `https://spacebar.example.com`）を設定してください。REST API の `/api/v9/` と Gateway、Message Components の Interaction を互換実装している必要があります。
+
 `hermets_rga_enabled`、`hermets_rga_git_signing_enabled`、`hermets_mcp_enabled` は `vars.yml` で無効にできます。MCP サーバーに `credential` を書くと、ゲートキーパーの恒常許可とヘッダー差し替えルートも自動で登録されます。詳しい書式は [remote-gpg-agent.md](remote-gpg-agent.md) と [mcp.md](mcp.md) にあります。
 
 `hermets_agent_tailscale_authkey` と `hermets_gatekeeper_tailscale_authkey` はどちらも空にできます。gatekeeper は初回起動時に tsnet のログイン URL が出力され、agent は自動接続をスキップするので、必要に応じてホストで `tailscale up` を実行してください。2 つのノードは別名（既定 `hermets-gatekeeper` と `hermets-agent`）で登録されます。

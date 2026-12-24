@@ -85,12 +85,13 @@ func TestLoadAllowsEmptyCredentialPrefix(t *testing.T) {
 
 func TestLoadRejectsUnsafeSettings(t *testing.T) {
 	cases := map[string]string{
-		"unknown field":   strings.Replace(minimalConfig, "log_level: info", "log_level: info\n  bogus: true", 1),
-		"public proxy":    strings.Replace(minimalConfig, "127.0.0.1:18080", "0.0.0.0:18080", 1),
-		"world socket":    strings.Replace(minimalConfig, `mcp_socket_mode: "0660"`, `mcp_socket_mode: "0666"`, 1),
-		"bad port":        strings.Replace(minimalConfig, "[80, 443]", "[80, 70000]", 1),
-		"zero agent":      strings.Replace(minimalConfig, "agent_uid: 2001", "agent_uid: 0", 1),
-		"empty approvers": strings.Replace(minimalConfig, `allowed_user_ids: ["456"]`, `allowed_user_ids: []`, 1),
+		"unknown field":        strings.Replace(minimalConfig, "log_level: info", "log_level: info\n  bogus: true", 1),
+		"public proxy":         strings.Replace(minimalConfig, "127.0.0.1:18080", "0.0.0.0:18080", 1),
+		"world socket":         strings.Replace(minimalConfig, `mcp_socket_mode: "0660"`, `mcp_socket_mode: "0666"`, 1),
+		"bad port":             strings.Replace(minimalConfig, "[80, 443]", "[80, 70000]", 1),
+		"zero agent":           strings.Replace(minimalConfig, "agent_uid: 2001", "agent_uid: 0", 1),
+		"empty approvers":      strings.Replace(minimalConfig, `allowed_user_ids: ["456"]`, `allowed_user_ids: []`, 1),
+		"bad discord endpoint": strings.Replace(minimalConfig, "discord:\n", "discord:\n  endpoint: ftp://discord.example.test\n", 1),
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -98,6 +99,17 @@ func TestLoadRejectsUnsafeSettings(t *testing.T) {
 				t.Fatal("expected validation error")
 			}
 		})
+	}
+}
+
+func TestLoadAllowsSelfHostedDiscordEndpoint(t *testing.T) {
+	body := strings.Replace(minimalConfig, "discord:\n", "discord:\n  endpoint: https://discord.example.test/\n", 1)
+	cfg, err := Load(writeConfig(t, body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Discord.Endpoint != "https://discord.example.test/" {
+		t.Fatalf("discord endpoint = %q", cfg.Discord.Endpoint)
 	}
 }
 

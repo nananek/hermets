@@ -26,6 +26,9 @@ hermets_dns_servers:
 hermets_manage_resolv_conf: true
 
 hermets_discord_enabled: true
+# Empty uses the official Discord API/Gateway. For a self-hosted
+# Discord-compatible server, set its base URL, e.g. https://spacebar.example.com
+hermets_discord_endpoint: ""
 hermets_gatekeeper_tailscale_enabled: true
 hermets_gatekeeper_tailscale_hostname: hermets-gatekeeper
 hermets_gatekeeper_tailscale_listen: ":8080"

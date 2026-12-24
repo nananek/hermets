@@ -19,6 +19,7 @@ tailscale:
   proxy_egress: {{ (hermets_gatekeeper_tailscale_proxy_egress | bool) | to_json }}
 discord:
   enabled: {{ (hermets_discord_enabled | default(true) | bool) | to_json }}
+  endpoint: {{ (hermets_discord_endpoint | default('')) | to_json }}
   token_file: {{ hermets_gatekeeper_discord_token_file | to_json }}
   channel_id: {{ (hermets_discord_channel_id | default('') | string) | to_json }}
   allowed_user_ids: {{ (hermets_discord_allowed_user_ids | default([]) | map('string') | list) | to_json }}
