@@ -62,11 +62,24 @@ func TestLoadDefaultsAndCredentialDefaults(t *testing.T) {
 	if cfg.Credentials[0].Placeholder != DefaultPlaceholder {
 		t.Fatalf("placeholder default = %q", cfg.Credentials[0].Placeholder)
 	}
-	if cfg.Credentials[0].Prefix != "Bearer " {
-		t.Fatalf("prefix default = %q", cfg.Credentials[0].Prefix)
+	if cfg.Credentials[0].Prefix == nil || *cfg.Credentials[0].Prefix != "Bearer " {
+		t.Fatalf("prefix default = %v", cfg.Credentials[0].Prefix)
 	}
 	if cfg.Server.ProxyListen != "127.0.0.1:18080" {
 		t.Fatalf("proxy listen = %q", cfg.Server.ProxyListen)
+	}
+}
+
+func TestLoadAllowsEmptyCredentialPrefix(t *testing.T) {
+	body := strings.Replace(minimalConfig,
+		"    secret_file: /etc/hermets-gatekeeper/secrets/persistent-mcp.token",
+		"    prefix: \"\"\n    secret_file: /etc/hermets-gatekeeper/secrets/persistent-mcp.token", 1)
+	cfg, err := Load(writeConfig(t, body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Credentials[0].Prefix == nil || *cfg.Credentials[0].Prefix != "" {
+		t.Fatalf("explicit empty prefix was not preserved: %v", cfg.Credentials[0].Prefix)
 	}
 }
 

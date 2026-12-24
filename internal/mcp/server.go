@@ -41,22 +41,24 @@ type CredentialRoute struct {
 }
 
 type Options struct {
-	AllowedUIDs []uint32
-	Routes      []CredentialRoute
-	ProxyURL    string
-	Version     string
-	Logger      *slog.Logger
+	AllowedUIDs     []uint32
+	Routes          []CredentialRoute
+	ProxyURL        string
+	Version         string
+	Logger          *slog.Logger
+	TailscaleStatus func() any
 }
 
 type Server struct {
-	manager     *auth.Manager
-	broker      *auth.Broker
-	allowedUIDs map[uint32]struct{}
-	routes      []CredentialRoute
-	proxyURL    string
-	version     string
-	logger      *slog.Logger
-	tools       []toolDefinition
+	manager         *auth.Manager
+	broker          *auth.Broker
+	allowedUIDs     map[uint32]struct{}
+	routes          []CredentialRoute
+	proxyURL        string
+	version         string
+	logger          *slog.Logger
+	tools           []toolDefinition
+	tailscaleStatus func() any
 }
 
 func New(manager *auth.Manager, broker *auth.Broker, opts Options) (*Server, error) {
@@ -89,13 +91,14 @@ func New(manager *auth.Manager, broker *auth.Broker, opts Options) (*Server, err
 		}
 	}
 	s := &Server{
-		manager:     manager,
-		broker:      broker,
-		allowedUIDs: allowed,
-		routes:      routes,
-		proxyURL:    opts.ProxyURL,
-		version:     version,
-		logger:      logger,
+		manager:         manager,
+		broker:          broker,
+		allowedUIDs:     allowed,
+		routes:          routes,
+		proxyURL:        opts.ProxyURL,
+		version:         version,
+		logger:          logger,
+		tailscaleStatus: opts.TailscaleStatus,
 	}
 	s.tools = s.buildTools()
 	return s, nil
@@ -358,6 +361,15 @@ func (s *Server) buildTools() []toolDefinition {
 				"additionalProperties": false,
 			},
 		},
+		{
+			Name:        "get_tailscale_status",
+			Description: "Return the embedded tsnet node status (state, hostname, Tailscale IPs). The login URL is only available in the gatekeeper status file and logs.",
+			InputSchema: map[string]any{
+				"type":                 "object",
+				"properties":           map[string]any{},
+				"additionalProperties": false,
+			},
+		},
 	}
 }
 
@@ -382,6 +394,8 @@ func (s *Server) callTool(ctx context.Context, sessionID, name string, args json
 		return s.toolRevokeNetwork(args), nil
 	case "list_credential_routes":
 		return s.toolListCredentialRoutes(), nil
+	case "get_tailscale_status":
+		return s.toolGetTailscaleStatus(), nil
 	default:
 		return toolResult{}, &rpcError{Code: -32602, Message: fmt.Sprintf("unknown tool %q", name)}
 	}
@@ -468,6 +482,14 @@ func (s *Server) toolListCredentialRoutes() toolResult {
 		"proxy_url": s.proxyURL,
 		"routes":    s.routes,
 	})
+}
+
+func (s *Server) toolGetTailscaleStatus() toolResult {
+	var status any = map[string]any{"enabled": false}
+	if s.tailscaleStatus != nil {
+		status = s.tailscaleStatus()
+	}
+	return okTool(map[string]any{"tailscale": status})
 }
 
 func okTool(structured any) toolResult {

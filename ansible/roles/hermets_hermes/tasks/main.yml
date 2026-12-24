@@ -1,0 +1,83 @@
+---
+- name: Skip Hermes installation when disabled
+  ansible.builtin.meta: end_role
+  when: not (hermets_hermes_enabled | bool)
+
+- name: Create Hermes installer directory
+  ansible.builtin.file:
+    path: "{{ hermets_hermes_installer_path | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download Hermes Agent installer
+  ansible.builtin.get_url:
+    url: "{{ hermets_hermes_installer_url }}"
+    dest: "{{ hermets_hermes_installer_path }}"
+    checksum: "{{ hermets_hermes_installer_checksum | default(omit, true) }}"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Build Hermes installer argument list
+  ansible.builtin.set_fact:
+    hermets_hermes_install_argv: "{{ ['/bin/bash', hermets_hermes_installer_path, '--branch', hermets_hermes_branch] + (['--commit', hermets_hermes_commit] if (hermets_hermes_commit | length) > 0 else []) + (['--non-interactive'] if (hermets_hermes_non_interactive | bool) else []) + (['--skip-setup'] if (hermets_hermes_skip_setup | bool) else []) + (['--skip-browser'] if (hermets_hermes_skip_browser | bool) else []) + (hermets_hermes_extra_install_args | default([])) }}"
+
+- name: Install Hermes Agent as the agent user
+  ansible.builtin.command:
+    argv: "{{ hermets_hermes_install_argv }}"
+  become: true
+  become_user: "{{ hermets_hermes_user }}"
+  environment:
+    HOME: "/home/{{ hermets_hermes_user }}"
+    USER: "{{ hermets_hermes_user }}"
+    HERMES_HOME: "{{ hermets_hermes_home }}"
+    PATH: "/home/{{ hermets_hermes_user }}/.local/bin:{{ hermets_hermes_home }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    HTTP_PROXY: "http://{{ hermets_proxy_listen }}"
+    HTTPS_PROXY: "http://{{ hermets_proxy_listen }}"
+    http_proxy: "http://{{ hermets_proxy_listen }}"
+    https_proxy: "http://{{ hermets_proxy_listen }}"
+    ALL_PROXY: "http://{{ hermets_proxy_listen }}"
+    all_proxy: "http://{{ hermets_proxy_listen }}"
+    NO_PROXY: "localhost,127.0.0.1,::1"
+    no_proxy: "localhost,127.0.0.1,::1"
+    SSL_CERT_FILE: "{{ hermets_ca_bundle_path }}"
+    REQUESTS_CA_BUNDLE: "{{ hermets_ca_bundle_path }}"
+    CURL_CA_BUNDLE: "{{ hermets_ca_bundle_path }}"
+    NODE_EXTRA_CA_CERTS: "{{ hermets_gatekeeper_ca_public_cert }}"
+    GIT_TERMINAL_PROMPT: "0"
+    UV_NO_CONFIG: "1"
+  args:
+    chdir: "/home/{{ hermets_hermes_user }}"
+    creates: "{{ hermets_hermes_install_dir }}/.install_method"
+
+- name: Check Hermes launcher
+  ansible.builtin.stat:
+    path: "{{ hermets_hermes_launcher }}"
+  register: hermets_hermes_launcher_stat
+
+- name: Verify Hermes launcher exists
+  ansible.builtin.assert:
+    that:
+      - hermets_hermes_launcher_stat.stat.exists
+      - hermets_hermes_launcher_stat.stat.executable
+    fail_msg: "Hermes launcher was not installed at {{ hermets_hermes_launcher }}"
+
+- name: Read installed Hermes version
+  ansible.builtin.command:
+    argv:
+      - "{{ hermets_hermes_launcher }}"
+      - "--version"
+  become: true
+  become_user: "{{ hermets_hermes_user }}"
+  environment:
+    HOME: "/home/{{ hermets_hermes_user }}"
+    HERMES_HOME: "{{ hermets_hermes_home }}"
+    PATH: "/home/{{ hermets_hermes_user }}/.local/bin:{{ hermets_hermes_home }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+  changed_when: false
+  register: hermets_hermes_version
+
+- name: Show installed Hermes version
+  ansible.builtin.debug:
+    msg: "{{ hermets_hermes_version.stdout_lines | default([]) | join(' ') }}"

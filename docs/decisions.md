@@ -52,9 +52,9 @@
 
 ## Tailscale を2ノードに分ける
 
-採用: ホストの `tailscaled` を `hermets-agent` として Hermes 用に使い、`hermets-gatekeeper` は `tsnet.Server` で `hermets-gatekeeper` ノードとして参加させます。auth key も別にします。
+採用: ホストの `tailscaled` を `hermets-agent` として Hermes 用に使い、`hermets-gatekeeper` は `tsnet.Server` で `hermets-gatekeeper` ノードとして参加させます。ゲートキーパーの tsnet は auth key を必須にせず、未設定なら tsnet のログイン URL をサービスログと `0600` の状態ファイルへ書き出して URL 認証します。認証後は状態を `/var/lib/hermets-gatekeeper/tsnet` に保持します。
 
-理由: ゲートキーパーがホストの Tailscale ノードを共有すると、ノードの鍵や ACL の都合が Hermes と混ざります。別ノードにすると、ゲートキーパーの管理エンドポイントと Hermes の tailnet 利用を分けられます。
+理由: ゲートキーパーがホストの Tailscale ノードを共有すると、ノードの鍵や ACL の都合が Hermes と混ざります。別ノードにすると、ゲートキーパーの管理エンドポイントと Hermes の tailnet 利用を分けられます。auth key を Vault に必須で置かずに済むため、初回だけブラウザで URL 認証できます。無人構築が必要な場合は auth key を設定する経路も残します。ログイン URL は `agent` 向け MCP には返さず、`get_tailscale_status` では状態と IP だけを公開します。
 
 ## Alpine と OpenRC を対象にする
 
@@ -62,8 +62,24 @@
 
 却下した案: systemd 前提のユニットファイル。Alpine Cloud Init イメージの標準構成と合いません。
 
-## Hermes 本体はこのリポジトリでインストールしない
+## Python を入れるなら uv も入れる
 
-採用: 環境（ユーザー、パッケージ、プロキシ、CA、MCP、Tailscale）を整え、Hermes の配置と起動は `agent` ユーザー側の運用に任せます。
+採用: `python3` と `py3-pip` を APK で導入し、パッケージロールで `pip3 install uv` を実行して `uv` を追加します。
 
-理由: Hermes の配布方法やバージョン、設定形式は利用環境で変わり、このリポジトリの責務を超えます。`/etc/hermets-agent/env` と MCP 設定例を用意することで、Hermes 側の設定作業を小さくしています。
+理由: Python 製の MCP サーバーやツールを `uv` / `uvx` で扱えるようにするためです。`uv` の Alpine パッケージがあるバージョンに依存せず、Alpine 3.20 でも導入できます。
+
+## Hermes 本体を agent ユーザーとして導入する
+
+採用: 公式インストーラーを Ansible から `agent` ユーザーとして実行し、コードを `~/.hermes/hermes-agent`、コマンドを `~/.local/bin/hermes`、データを `~/.hermes` に置きます。`.install_method` が存在すればプレイブックの再実行ではスキップし、更新は `hermes update` に任せます。インストールと更新の通信はゲートキーパーのプロキシを通し、`hermets_hermes_update_allow_domains` のドメインを恒常許可します。
+
+理由: すべて `agent` 所有にすることで、Hermes 自身が sudo なしで自己更新できます。root でインストールすると FHS 配置になって書き込み権限が root に残り、自律更新の要件に合いません。公式インストーラーは git チェックアウトと `uv` の仮想環境を作るため、`hermes update` の想定レイアウトとも一致します。
+
+却下した案: `uv tool install hermes-agent` で PyPI の wheel を入れる方法。配置は軽くなりますが、公式インストーラーが作る git レイアウトや検出されるインストール方式（`.install_method`）とずれる可能性があります。
+
+## Web コンソールは tailnet の既存リスナーに載せる
+
+採用: `tsnet` の `:8080` リスナーに、単一 HTML に CSS と JavaScript を埋め込んだ Web コンソールを追加します。`/` で状態を表示し、`/api/status` で JSON を返し、`POST /api/grants/revoke` で有効な許可だけを取り消せます。承認・拒否は Discord に限定し、ログイン URL と秘密トークンは出しません。
+
+理由: 別ポートや別プロセスを増やさずに tailnet 経由で状態を確認できます。静的アセットを外部から読み込まないため、ゲートキーパーに追加の配布物が要りません。
+
+却下した案: コンソールから申請を承認できるようにする方法。Discord の承認者リストとは別の認可経路ができ、tailnet 内の誰でも許可を増やせる状態になります。

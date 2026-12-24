@@ -52,5 +52,6 @@ hermets_discord_allow_persistent_approval: false
 hermets_discord_bot_token: ""
 
 hermets_persistent_allow_domains: []
+hermets_hermes_update_allow_domains: []
 hermets_credentials: []
 hermets_gatekeeper_tailscale_authkey: ""

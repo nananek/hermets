@@ -47,6 +47,27 @@ Ansible は秘密を `/etc/hermets-gatekeeper/secrets/example-mcp.token` に `06
 
 同じホストとヘッダーの組み合わせを複数のルートへ登録すると設定検証で失敗します。ワイルドカードと完全一致が重なる場合は、完全一致を優先します。
 
+## LLM API キーも同じ仕組みで隠す
+
+LLM の API キーも Hermes に見せず、ゲートキーパーのプロキシで差し替えられます。OpenAI 互換プロバイダーは `Authorization: Bearer <API_KEY>` を送るので、Hermes の環境や設定にプレースホルダーだけを置きます。
+
+```yaml
+hermets_persistent_allow_domains:
+  - api.openai.com
+hermets_credentials:
+  - name: llm-openai
+    hosts:
+      - api.openai.com
+    header: Authorization
+    placeholder: "Bearer HERMETS_REPLACE_THIS"
+    prefix: "Bearer "
+    secret: "sk-REPLACE_WITH_REAL_KEY"
+```
+
+Hermes 側の `OPENAI_API_KEY` は `HERMETS_REPLACE_THIS` にします。SDK が付ける `Bearer ` と合わせて、プロキシの既定プレースホルダーと一致します。Anthropic のように `x-api-key` ヘッダーへキーだけを入れるプロバイダーは、`header: x-api-key`、`placeholder: "HERMETS_REPLACE_THIS"`、`prefix: ""` にします。`prefix` に空文字を書くと、余分な `Bearer ` を付けません。
+
+対象ドメインは恒常許可に追加するか、Discord 承認で期限付き許可を取ります。API キーの実値は `/etc/hermets-gatekeeper/secrets/` にだけ置き、Hermes の `.env` や `config.yaml` には書きません。
+
 ## MITM の範囲
 
 プロキシは `CONNECT` を受けたとき、対象ホストが `credentials` のどれかに一致する場合だけ TLS を終端します。一致しない許可ホストは TLS を検査せず、そのまま TCP トンネルします。すべての HTTPS を復号するわけではありません。
@@ -57,11 +78,7 @@ TLS 終端には `hermets-gatekeeper gen-ca` が作る ECDSA P-256 の専用 CA 
 
 ## Hermes 側の CA 信頼
 
-Ansible は CA 証明書を次へ配置します。
-
-- `/usr/local/share/ca-certificates/hermets-gatekeeper-ca.crt`
-- `update-ca-certificates` によるシステムトラストストア
-- `/etc/hermets-agent/env` の `NODE_EXTRA_CA_CERTS`、`SSL_CERT_FILE`、`REQUESTS_CA_BUNDLE`、`CURL_CA_BUNDLE`
+Ansible は CA 証明書を `/usr/local/share/ca-certificates/hermets-gatekeeper-ca.crt` に置き、すぐに `update-ca-certificates` を実行して `/etc/ssl/certs/ca-certificates.crt` のシステムトラストストアへ追加します。`/etc/hermets-agent/env` では、Node.js 用に `NODE_EXTRA_CA_CERTS` をこの CA ファイルへ向け、OpenSSL 系の `SSL_CERT_FILE`、`REQUESTS_CA_BUNDLE`、`CURL_CA_BUNDLE` は公開ルートも含むシステムバンドル `/etc/ssl/certs/ca-certificates.crt` へ向けます。
 
 Hermes を起動するサービスやシェルで `/etc/hermets-agent/env` を読み込ませてください。Hermes が独自の CA バンドルを使う場合は、その設定からシステムのバンドルまたは上記の証明書を参照させます。
 

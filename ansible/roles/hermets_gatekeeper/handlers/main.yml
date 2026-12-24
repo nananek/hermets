@@ -4,7 +4,3 @@
     name: hermets-gatekeeper
     state: restarted
   listen: restart hermets-gatekeeper
-
-- name: Update CA certificates
-  ansible.builtin.command: update-ca-certificates
-  listen: update ca certificates

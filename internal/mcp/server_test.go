@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -77,6 +78,9 @@ func TestMCPServerApprovalFlowOverUnixSocket(t *testing.T) {
 			Header:      "Authorization",
 			Placeholder: auth.DefaultPlaceholder,
 		}},
+		TailscaleStatus: func() any {
+			return map[string]any{"enabled": true, "state": "Running"}
+		},
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	})
 	if err != nil {
@@ -145,8 +149,8 @@ func TestMCPServerApprovalFlowOverUnixSocket(t *testing.T) {
 	if err := json.Unmarshal(toolsResp.Result, &toolsResult); err != nil {
 		t.Fatal(err)
 	}
-	if len(toolsResult.Tools) != 4 {
-		t.Fatalf("got %d tools, want 4", len(toolsResult.Tools))
+	if len(toolsResult.Tools) != 5 {
+		t.Fatalf("got %d tools, want 5", len(toolsResult.Tools))
 	}
 
 	send(map[string]any{
@@ -214,6 +218,28 @@ func TestMCPServerApprovalFlowOverUnixSocket(t *testing.T) {
 	}
 	if string(body) == "" {
 		t.Fatal("empty routes result")
+	}
+
+	send(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      5,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name":      "get_tailscale_status",
+			"arguments": map[string]any{},
+		},
+	})
+	tsResp := read()
+	var tsResult toolResult
+	if err := json.Unmarshal(tsResp.Result, &tsResult); err != nil {
+		t.Fatal(err)
+	}
+	if tsResult.IsError {
+		t.Fatalf("tailscale status returned error: %+v", tsResult.Content)
+	}
+	tsBody, _ := json.Marshal(tsResult.StructuredContent)
+	if !strings.Contains(string(tsBody), `"state":"Running"`) {
+		t.Fatalf("unexpected tailscale status: %s", tsBody)
 	}
 }
 

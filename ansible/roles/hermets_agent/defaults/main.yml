@@ -2,6 +2,7 @@ hermets_proxy_listen: 127.0.0.1:18080
 hermets_agent_env_dir: /etc/hermets-agent
 hermets_agent_examples_dir: /etc/hermets-agent/examples
 hermets_gatekeeper_ca_public_cert: /usr/local/share/ca-certificates/hermets-gatekeeper-ca.crt
+hermets_ca_bundle_path: /etc/ssl/certs/ca-certificates.crt
 hermets_dns_servers:
   - 100.100.100.100
   - 1.1.1.1

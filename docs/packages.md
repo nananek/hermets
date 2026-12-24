@@ -29,16 +29,27 @@
 | `jq` | Discord や Tailscale の JSON 確認、スクリプト処理 |
 | `bash` | Hermes や MCP サーバーのスクリプトが bash を要求する場合の互換性 |
 | `python3` | Ansible の対象側実行と Python 製 MCP サーバー |
-| `py3-pip` | Python パッケージの導入 |
+| `py3-pip` | Python パッケージと `uv` の導入 |
 | `rsync` | Ansible やメンテナンスでのファイル同期 |
 | `unzip` | zip 配布物の展開 |
+| `ripgrep` | Hermes の高速ファイル検索 |
+| `ffmpeg` | Hermes の音声メッセージ機能 |
+| `xz` | Node.js や uv が取得する `.tar.xz` の展開 |
+| `build-base` | Python パッケージやネイティブ拡張のビルド |
+| `linux-headers` | ネイティブ拡張のビルド |
+| `libffi-dev` | `cryptography` などのビルド |
+| `openssl-dev` | TLS 関連パッケージのビルド |
+| `gcompat` | Hermes インストーラーが取得する Node.js バイナリの実行補助 |
+| `libstdc++` | Hermes の Node.js バイナリが使う C++ ランタイム |
+| `nodejs` / `npm` | Hermes の TUI とブラウザツール用。バージョンが不足する場合はインストーラーが管理 Node.js を入れる |
+
+`uv` は `python3` と `py3-pip` を入れるのに合わせて、パッケージロールから `pip3 install uv` で導入します。`uv --version` が通ることをプレイブックで確認します。
 
 ## 追加候補
 
 次のパッケージは用途に応じて `hermets_extra_packages` に追加します。
 
 - `nodejs`: Node.js 製の MCP サーバーを npx で動かす場合
-- `uv`: Python の MCP サーバーを uvx で動かす場合
 - `jq` は既定で入るが、YAML を CLI で扱うなら `yq` も便利
 - SMB のマウントが必要なら `cifs-utils`
 - デバッグ用に `tcpdump` や `strace` を入れる場合は、`agent` から使えない権限設定に注意する

@@ -5,6 +5,13 @@
     state: present
     update_cache: true
 
+- name: Install uv Python package manager
+  ansible.builtin.pip:
+    name: uv
+    state: present
+    executable: pip3
+    extra_args: --break-system-packages
+
 - name: Verify required commands are available
   ansible.builtin.command: "{{ item }}"
   loop:
@@ -14,4 +21,5 @@
     - vim --version
     - git --version
     - sudo --version
+    - uv --version
   changed_when: false

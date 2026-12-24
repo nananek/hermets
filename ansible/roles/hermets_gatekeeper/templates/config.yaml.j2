@@ -12,6 +12,7 @@ tailscale:
   enabled: {{ (hermets_gatekeeper_tailscale_enabled | bool) | to_json }}
   hostname: {{ hermets_gatekeeper_tailscale_hostname | to_json }}
   state_dir: {{ (hermets_gatekeeper_state_dir ~ '/tsnet') | to_json }}
+  status_file: {{ (hermets_gatekeeper_state_dir ~ '/tailscale-status.json') | to_json }}
   auth_key_file: {{ hermets_gatekeeper_tsnet_authkey_file | to_json }}
   control_url: {{ hermets_gatekeeper_tailscale_control_url | default('') | to_json }}
   listen_addr: {{ hermets_gatekeeper_tailscale_listen | to_json }}
@@ -27,7 +28,7 @@ discord:
   allow_persistent_approval: {{ (hermets_discord_allow_persistent_approval | default(false) | bool) | to_json }}
 policy:
   allowed_ports: {{ hermets_allowed_ports | to_json }}
-  persistent_allow_domains: {{ (hermets_persistent_allow_domains | default([])) | to_json }}
+  persistent_allow_domains: {{ ((hermets_persistent_allow_domains | default([])) + (hermets_hermes_update_allow_domains | default([]))) | unique | to_json }}
 {% if (hermets_credentials | default([])) | length == 0 %}
 credentials: []
 {% else %}

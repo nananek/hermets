@@ -73,7 +73,7 @@
   when: hermets_discord_bot_token | length > 0
   notify: Restart hermets-gatekeeper
 
-- name: Install tsnet auth key file
+- name: Install tsnet auth key file when configured
   ansible.builtin.copy:
     dest: "{{ hermets_gatekeeper_tsnet_authkey_file }}"
     content: "{{ hermets_gatekeeper_tailscale_authkey }}\n"
@@ -83,6 +83,12 @@
   no_log: true
   when: (hermets_gatekeeper_tailscale_enabled | bool) and (hermets_gatekeeper_tailscale_authkey | length > 0)
   notify: Restart hermets-gatekeeper
+
+- name: Remove tsnet auth key file when URL login is used
+  ansible.builtin.file:
+    path: "{{ hermets_gatekeeper_tsnet_authkey_file }}"
+    state: absent
+  when: (hermets_gatekeeper_tailscale_authkey | default('') | length) == 0
 
 - name: Install persistent MCP credential files
   ansible.builtin.copy:
@@ -140,7 +146,11 @@
     owner: root
     group: root
     mode: "0644"
-  notify: update ca certificates
+  register: hermets_gatekeeper_ca_installed
+
+- name: Refresh system CA trust store
+  ansible.builtin.command: update-ca-certificates
+  when: hermets_gatekeeper_ca_installed.changed
 
 - name: Render nftables rules
   ansible.builtin.command:

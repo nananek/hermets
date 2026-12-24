@@ -1,0 +1,17 @@
+hermets_hermes_enabled: true
+hermets_hermes_user: "{{ hermets_agent_user | default('agent') }}"
+hermets_hermes_home: "/home/{{ hermets_hermes_user }}/.hermes"
+hermets_hermes_install_dir: "{{ hermets_hermes_home }}/hermes-agent"
+hermets_hermes_launcher: "/home/{{ hermets_hermes_user }}/.local/bin/hermes"
+hermets_hermes_installer_url: "https://hermes-agent.nousresearch.com/install.sh"
+hermets_hermes_installer_path: /usr/local/share/hermets/install-hermes-agent.sh
+hermets_hermes_installer_checksum: ""
+hermets_hermes_branch: main
+hermets_hermes_commit: ""
+hermets_hermes_non_interactive: true
+hermets_hermes_skip_setup: true
+hermets_hermes_skip_browser: true
+hermets_hermes_extra_install_args: []
+hermets_proxy_listen: 127.0.0.1:18080
+hermets_gatekeeper_ca_public_cert: /usr/local/share/ca-certificates/hermets-gatekeeper-ca.crt
+hermets_ca_bundle_path: /etc/ssl/certs/ca-certificates.crt
