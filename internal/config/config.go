@@ -56,14 +56,16 @@ type ServerConfig struct {
 }
 
 type TailscaleConfig struct {
-	Enabled     bool   `yaml:"enabled"`
-	Hostname    string `yaml:"hostname"`
-	StateDir    string `yaml:"state_dir"`
-	StatusFile  string `yaml:"status_file"`
-	AuthKeyFile string `yaml:"auth_key_file"`
-	ControlURL  string `yaml:"control_url"`
-	ListenAddr  string `yaml:"listen_addr"`
-	ProxyEgress bool   `yaml:"proxy_egress"`
+	Enabled          bool   `yaml:"enabled"`
+	Hostname         string `yaml:"hostname"`
+	StateDir         string `yaml:"state_dir"`
+	StatusFile       string `yaml:"status_file"`
+	AuthKeyFile      string `yaml:"auth_key_file"`
+	ControlURL       string `yaml:"control_url"`
+	ListenAddr       string `yaml:"listen_addr"`
+	HTTPSListenAddr  string `yaml:"https_listen_addr"`
+	HTTPRedirectAddr string `yaml:"http_redirect_addr"`
+	ProxyEgress      bool   `yaml:"proxy_egress"`
 }
 
 type DiscordConfig struct {
@@ -272,6 +274,16 @@ func validateTailscale(t TailscaleConfig) error {
 	if t.ListenAddr != "" {
 		if _, _, err := net.SplitHostPort(t.ListenAddr); err != nil {
 			return fmt.Errorf("tailscale.listen_addr: %w", err)
+		}
+	}
+	if t.HTTPSListenAddr != "" {
+		if _, _, err := net.SplitHostPort(t.HTTPSListenAddr); err != nil {
+			return fmt.Errorf("tailscale.https_listen_addr: %w", err)
+		}
+	}
+	if t.HTTPRedirectAddr != "" {
+		if _, _, err := net.SplitHostPort(t.HTTPRedirectAddr); err != nil {
+			return fmt.Errorf("tailscale.http_redirect_addr: %w", err)
 		}
 	}
 	return nil

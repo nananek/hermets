@@ -123,7 +123,7 @@ sudo nft list table inet hermets
 
 `agent` から直接インターネットへ出られないこと、Hermes が `request_network_access` を呼ぶと Discord に承認ボタンが出ること、許可後に `HTTPS_PROXY=http://127.0.0.1:18080` 経由で対象ドメインへ接続できることを確認します。
 
-ゲートキーパーの tsnet ノードが認証済みになると、同じ `:8080` リスナーで Web コンソールを開けます。`http://hermets-gatekeeper:8080/` にアクセスすると、Tailscale 状態、承認待ち、有効な許可、恒常許可ドメイン、認証情報差し替えルートを確認できます。許可の承認は Discord だけで行い、コンソールは状態表示と有効な許可の取り消しだけを提供します。
+ゲートキーパーの tsnet ノードが認証済みになると、Web コンソールを開けます。tailnet で MagicDNS と HTTPS を有効にしていれば `https://hermets-gatekeeper/` (tsnet の 443) を使えます。`http://hermets-gatekeeper/` (80) は同じ URL の HTTPS にリダイレクトされ、従来の `http://hermets-gatekeeper:8080/` も残しています。Tailscale 状態、承認待ち、有効な許可、恒常許可ドメイン、認証情報差し替えルートを確認できます。許可の承認は Discord だけで行い、コンソールは状態表示と有効な許可の取り消しだけを提供します。
 
 ```sh
 sudo -u agent -H sh -lc 'hermes --version'
@@ -144,7 +144,7 @@ sudo -u agent -H sh -lc 'git config --global --get gpg.program'
 - `hermets-gatekeeper` バイナリは `root:gatekeeper` の `0750` で、`CAP_NET_ADMIN` を付与します。`agent` は実行できません。
 - Hermes が使う `tailscaled` と、`hermets-gatekeeper` に埋め込んだ tsnet は別ノードです。tsnet のログイン URL は `0600 gatekeeper:gatekeeper` の状態ファイルとサービスログだけに出力し、`agent` 向け MCP には返しません。
 - Hermes の自律更新のため、`hermets_hermes_update_allow_domains` のドメイン（GitHub、PyPI、Node.js、npm など）をプロキシ経由で恒常許可します。不要ならリストを空にしてください。
-- Web コンソールは tailnet 内の `:8080` だけで待ち受けます。tailnet の誰でも状態を閲覧し、有効な許可を取り消せます。tailnet の ACL で閲覧者を絞ってください。
+- Web コンソールは tailnet 内向けに HTTPS `:443`、HTTP→HTTPS リダイレクト `:80`、互換用の HTTP `:8080` で待ち受けます。tailnet の誰でも状態を閲覧し、有効な許可を取り消せます。tailnet の ACL で閲覧者を絞ってください。
 - DNS 解決は許可した DNS サーバーへのクエリを許します。DNS トンネリングまで防ぐものではありません。詳細と制約は [docs/security.md](docs/security.md) を読んでください。
 
 ## ドキュメント

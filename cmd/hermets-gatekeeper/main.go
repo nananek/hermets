@@ -325,15 +325,17 @@ func run(ctx context.Context, cfg *config.Config, logger *slog.Logger) error {
 		},
 	})
 	node, err = tailnet.Start(ctx, tailnet.Config{
-		Enabled:     cfg.Tailscale.Enabled,
-		Hostname:    cfg.Tailscale.Hostname,
-		StateDir:    cfg.Tailscale.StateDir,
-		StatusFile:  tailscaleStatusFile(cfg),
-		AuthKeyFile: cfg.Tailscale.AuthKeyFile,
-		ControlURL:  cfg.Tailscale.ControlURL,
-		ListenAddr:  cfg.Tailscale.ListenAddr,
-		ProxyEgress: cfg.Tailscale.ProxyEgress,
-		Console:     consoleHandler,
+		Enabled:          cfg.Tailscale.Enabled,
+		Hostname:         cfg.Tailscale.Hostname,
+		StateDir:         cfg.Tailscale.StateDir,
+		StatusFile:       tailscaleStatusFile(cfg),
+		AuthKeyFile:      cfg.Tailscale.AuthKeyFile,
+		ControlURL:       cfg.Tailscale.ControlURL,
+		ListenAddr:       cfg.Tailscale.ListenAddr,
+		HTTPSListenAddr:  cfg.Tailscale.HTTPSListenAddr,
+		HTTPRedirectAddr: cfg.Tailscale.HTTPRedirectAddr,
+		ProxyEgress:      cfg.Tailscale.ProxyEgress,
+		Console:          consoleHandler,
 	}, func() map[string]any {
 		return map[string]any{
 			"version":          version,

@@ -77,11 +77,11 @@ Tailscale は2つの独立したノードとして動きます。
 
 `hermets-gatekeeper` ノードは auth key が設定されていればそれで接続します。auth key ファイルがない場合は URL 認証へ切り替わります。`tsnet` の `BrowseToURL` を監視し、ログイン URL をサービスログと `/var/lib/hermets-gatekeeper/tailscale-status.json`（`0600`）へ書き、認証後の状態と Tailscale IP も同じファイルへ更新します。ログイン URL は `agent` 向け MCP には返しません。
 
-状態は root または `gatekeeper` として `hermets-gatekeeper ts-status --config /etc/hermets-gatekeeper/config.yaml` を実行して確認できます。`tsnet` ノードは認証後に tailnet 内向けの `:8080` で `/healthz`、`/status`、Web コンソールを公開します。`/status` はバージョン、有効な許可の数、保留中の承認数、tsnet の公開状態を返します。`tailscale.proxy_egress: true` にすると、プロキシの上流接続を `tsnet` ノードの `Dial` 経由にします。既定はホストの通常ネットワークです。
+状態は root または `gatekeeper` として `hermets-gatekeeper ts-status --config /etc/hermets-gatekeeper/config.yaml` を実行して確認できます。`tsnet` ノードは認証後に tailnet 内向けの HTTPS `:443`（MagicDNS/HTTPS 有効時）と HTTP `:8080` で `/healthz`、`/status`、Web コンソールを公開します。HTTP `:80` は同じホストの HTTPS URL へ 301 リダイレクトします。`/status` はバージョン、有効な許可の数、保留中の承認数、tsnet の公開状態を返します。`tailscale.proxy_egress: true` にすると、プロキシの上流接続を `tsnet` ノードの `Dial` 経由にします。既定はホストの通常ネットワークです。
 
 ## Web コンソール
 
-同じ `:8080` リスナーの `/` で、ビルドを埋め込んだ単一 HTML の Web コンソールを配信します。外部 CSS や JavaScript は読み込みません。表示するのはバージョン、tsnet の状態、承認待ち、有効な許可、恒常許可ドメイン、認証情報差し替えルート、プロキシ URL です。
+HTTPS `:443` と互換用の HTTP `:8080` リスナーの `/` で、ビルドを埋め込んだ単一 HTML の Web コンソールを配信します。HTTP `:80` は HTTPS へリダイレクトするだけです。外部 CSS や JavaScript は読み込みません。表示するのはバージョン、tsnet の状態、承認待ち、有効な許可、恒常許可ドメイン、認証情報差し替えルート、プロキシ URL です。
 
 - `GET /` はコンソール画面を返す
 - `GET /api/status` は画面と同じスナップショットを JSON で返す

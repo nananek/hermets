@@ -21,15 +21,17 @@ import (
 )
 
 type Config struct {
-	Enabled     bool
-	Hostname    string
-	StateDir    string
-	AuthKeyFile string
-	StatusFile  string
-	ControlURL  string
-	ListenAddr  string
-	ProxyEgress bool
-	Console     http.Handler
+	Enabled          bool
+	Hostname         string
+	StateDir         string
+	AuthKeyFile      string
+	StatusFile       string
+	ControlURL       string
+	ListenAddr       string
+	HTTPSListenAddr  string
+	HTTPRedirectAddr string
+	ProxyEgress      bool
+	Console          http.Handler
 }
 
 type Status struct {
@@ -43,10 +45,16 @@ type Status struct {
 }
 
 type Node struct {
-	srv     *tsnet.Server
-	httpSrv *http.Server
-	ln      net.Listener
-	once    sync.Once
+	srv         *tsnet.Server
+	httpSrv     *http.Server
+	ln          net.Listener
+	redirectSrv *http.Server
+	redirectLn  net.Listener
+	httpsSrv    *http.Server
+	httpsLn     net.Listener
+	lifecycleMu sync.Mutex
+	closed      bool
+	once        sync.Once
 
 	cfg    Config
 	logger *slog.Logger
@@ -139,17 +147,88 @@ func Start(ctx context.Context, cfg Config, status func() map[string]any, logger
 	}
 	node.httpSrv = httpSrv
 	node.ln = ln
+
+	if cfg.HTTPRedirectAddr != "" {
+		redirectLn, err := srv.Listen("tcp", cfg.HTTPRedirectAddr)
+		if err != nil {
+			_ = ln.Close()
+			_ = srv.Close()
+			node.setError(fmt.Errorf("start tsnet http redirect listener: %w", err))
+			return nil, fmt.Errorf("start tsnet http redirect listener: %w", err)
+		}
+		redirectSrv := &http.Server{
+			Handler:           httpsRedirectHandler(cfg.HTTPSListenAddr),
+			ReadHeaderTimeout: 10 * time.Second,
+		}
+		node.redirectSrv = redirectSrv
+		node.redirectLn = redirectLn
+	}
+
 	go func() {
 		if err := httpSrv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			logger.Warn("tsnet status server stopped", "error", err)
 		}
 	}()
+	if node.redirectSrv != nil {
+		go func() {
+			if err := node.redirectSrv.Serve(node.redirectLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				logger.Warn("tsnet http redirect server stopped", "error", err)
+			}
+		}()
+	}
+	if cfg.HTTPSListenAddr != "" {
+		go func() {
+			// ListenTLS waits for the tsnet node to be authenticated and for
+			// MagicDNS/HTTPS to be enabled in the tailnet.
+			tlsLn, err := srv.ListenTLS("tcp", cfg.HTTPSListenAddr)
+			if err != nil {
+				logger.Warn("tsnet https listener unavailable", "error", err)
+				node.setError(fmt.Errorf("start tsnet https listener: %w", err))
+				return
+			}
+			tlsSrv := &http.Server{
+				Handler:           mux,
+				ReadHeaderTimeout: 10 * time.Second,
+			}
+			node.lifecycleMu.Lock()
+			if node.closed {
+				node.lifecycleMu.Unlock()
+				_ = tlsLn.Close()
+				return
+			}
+			node.httpsSrv = tlsSrv
+			node.httpsLn = tlsLn
+			node.lifecycleMu.Unlock()
+			if err := tlsSrv.Serve(tlsLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				logger.Warn("tsnet https server stopped", "error", err)
+			}
+		}()
+	}
 	go node.watchIPNBus(ctx)
 	go func() {
 		<-ctx.Done()
 		_ = node.Close()
 	}()
 	return node, nil
+}
+
+func httpsRedirectHandler(httpsListenAddr string) http.Handler {
+	httpsPort := ""
+	if httpsListenAddr != "" {
+		if _, port, err := net.SplitHostPort(httpsListenAddr); err == nil && port != "443" {
+			httpsPort = port
+		}
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host := r.Host
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		if httpsPort != "" {
+			host = net.JoinHostPort(host, httpsPort)
+		}
+		http.Redirect(w, r, "https://"+host+r.URL.RequestURI(), http.StatusMovedPermanently)
+	})
 }
 
 func (n *Node) watchIPNBus(ctx context.Context) {
@@ -352,14 +431,23 @@ func (n *Node) Close() error {
 	}
 	var err error
 	n.once.Do(func() {
-		if n.httpSrv != nil {
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-			_ = n.httpSrv.Shutdown(ctx)
-			cancel()
+		shutdown := func(srv *http.Server, ln net.Listener) {
+			if srv != nil {
+				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+				_ = srv.Shutdown(ctx)
+				cancel()
+			}
+			if ln != nil {
+				_ = ln.Close()
+			}
 		}
-		if n.ln != nil {
-			_ = n.ln.Close()
-		}
+		shutdown(n.httpSrv, n.ln)
+		shutdown(n.redirectSrv, n.redirectLn)
+		n.lifecycleMu.Lock()
+		n.closed = true
+		httpsSrv, httpsLn := n.httpsSrv, n.httpsLn
+		n.lifecycleMu.Unlock()
+		shutdown(httpsSrv, httpsLn)
 		err = n.srv.Close()
 	})
 	return err

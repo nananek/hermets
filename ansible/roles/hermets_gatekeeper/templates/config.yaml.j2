@@ -16,6 +16,8 @@ tailscale:
   auth_key_file: {{ hermets_gatekeeper_tsnet_authkey_file | to_json }}
   control_url: {{ hermets_gatekeeper_tailscale_control_url | default('') | to_json }}
   listen_addr: {{ hermets_gatekeeper_tailscale_listen | to_json }}
+  https_listen_addr: {{ (hermets_gatekeeper_tailscale_https_listen | default('')) | to_json }}
+  http_redirect_addr: {{ (hermets_gatekeeper_tailscale_http_redirect | default('')) | to_json }}
   proxy_egress: {{ (hermets_gatekeeper_tailscale_proxy_egress | bool) | to_json }}
 discord:
   enabled: {{ (hermets_discord_enabled | default(true) | bool) | to_json }}

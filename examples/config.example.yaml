@@ -20,6 +20,8 @@ tailscale:
   auth_key_file: /etc/hermets-gatekeeper/tailscale-authkey
   control_url: ""
   listen_addr: ":8080"
+  https_listen_addr: ":443"
+  http_redirect_addr: ":80"
   proxy_egress: false
 
 discord:

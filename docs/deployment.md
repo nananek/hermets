@@ -87,7 +87,7 @@ sudo jq -r '.state, .auth_url' /var/lib/hermets-gatekeeper/tailscale-status.json
 sudo hermets-gatekeeper ts-status --config /etc/hermets-gatekeeper/config.yaml
 ```
 
-認証が終わると `state` が `Running` になり、`auth_url` は空になります。ログイン URL はサービスログ `/var/log/hermets-gatekeeper/current.log` にも出ます。ログイン URL はノードを認証できる値なので、必要な人だけが読める場所で扱ってください。認証後は `http://hermets-gatekeeper:8080/` で Web コンソールを開けます。
+認証が終わると `state` が `Running` になり、`auth_url` は空になります。ログイン URL はサービスログ `/var/log/hermets-gatekeeper/current.log` にも出ます。ログイン URL はノードを認証できる値なので、必要な人だけが読める場所で扱ってください。tailnet の MagicDNS と HTTPS を有効にしていれば、認証後は `https://hermets-gatekeeper/` で Web コンソールを開けます。`http://hermets-gatekeeper/` は HTTPS にリダイレクトされ、従来の `http://hermets-gatekeeper:8080/` も使えます。
 
 Hermes は公式インストーラーで `agent` の `~/.hermes/hermes-agent` に導入され、`~/.local/bin/hermes` から起動できます。プレイブックは `.hermes-bootstrap-complete` がある場合は再インストールをスキップし、更新は `agent` の `hermes update` に任せます。Hermes gateway は OpenRC の `hermes-gateway` サービスとして `agent` ユーザーで自動起動します (`hermes gateway run --external-supervisor`、`/etc/hermets-agent/env` を読み込み)。停止・無効化する場合は `hermets_hermes_gateway_service_enabled: false` を使います。
 
@@ -159,6 +159,6 @@ CA を作り直す場合は、`/etc/init.d/hermets-gatekeeper` を止め、`/etc
 - Hermes の状態: `sudo -u agent -H sh -lc 'command -v hermes && hermes --version'`、`~/.hermes/logs/`
 - remote-gpg-agent: `sudo -u agent -H sh -lc 'rga ping'`、`sudo -u agent -H sh -lc 'rga keys'`、`sudo -u agent -H sh -lc 'git config --global --list'`
 - MCP: `sudo -u agent -H sh -lc 'hermes mcp list --json'`、`sudo -u agent -H sh -lc 'hermes mcp test <name>'`
-- Web コンソール: `http://hermets-gatekeeper:8080/`、JSON は `/api/status`
+- Web コンソール: `https://hermets-gatekeeper/`、JSON は `/api/status`（HTTP `:80` は HTTPS へリダイレクト、`http://hermets-gatekeeper:8080/` も互換用）
 
 ログレベルは `hermets_gatekeeper_log_level`（既定 `info`）で変更できます。`debug` にすると接続先や承認処理の詳細が出ますが、秘密トークンの値は出ません。tsnet のログイン URL は `info` でもログへ出ます。
