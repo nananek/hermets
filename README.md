@@ -98,6 +98,8 @@ sudo jq -r '.state, .auth_url' /var/lib/hermets-gatekeeper/tailscale-status.json
 
 プレイブックは最後に公式インストーラーで Hermes Agent 本体を `agent` ユーザーとして導入します。配置先は `agent` の `~/.hermes/hermes-agent`、コマンドは `~/.local/bin/hermes` です。インストール完了マーカー `.hermes-bootstrap-complete` があれば再実行時はスキップするため、以降の更新は `agent` が `hermes update` で自律的に行えます。インストールと更新の通信はゲートキーパーのプロキシを通り、`hermets_hermes_update_allow_domains` の恒常許可ドメインを使います。
 
+Hermes 本体は OpenRC サービス `hermes-gateway` として登録し、自動起動するようにしています。`agent` ユーザーで `/etc/hermets-agent/env` を読み込んで `hermes gateway run --external-supervisor` を `supervise-daemon` 配下で動かします。状態確認は `sudo rc-service hermes-gateway status`、ログは `/var/log/hermes-gateway/current.log` です。
+
 既定では Chromium のダウンロードを省くため `--skip-browser` を付けます。ブラウザツールも入れる場合は `hermets_hermes_skip_browser: false` にしてください。セットアップウィザードはスキップするので、API キーやモデルは後から `sudo -u agent -H sh -lc 'hermes setup'` で設定します。
 
 Hermes を起動する前に `/etc/hermets-agent/env` を読み込ませてください。`agent` のログインシェルでは `~/.profile` から自動で読み込まれます。MCP の実設定は `~/.hermes/config.yaml` に反映され、`/etc/hermets-agent/examples/mcp-servers.example.yaml` に設定例があります。`hermets_mcp_servers` の HTTP サーバーに `credential` を付けると、ゲートキーパーの恒常許可とヘッダー差し替えも同時に設定されます。詳細は [docs/mcp.md](docs/mcp.md) を参照してください。
@@ -110,6 +112,7 @@ remote-gpg-agent の詳細は [docs/remote-gpg-agent.md](docs/remote-gpg-agent.m
 
 ```sh
 sudo rc-service hermets-gatekeeper status
+sudo rc-service hermes-gateway status
 sudo /opt/hermets-gatekeeper/bin/hermets-gatekeeper check-config \
   --config /etc/hermets-gatekeeper/config.yaml
 sudo /opt/hermets-gatekeeper/bin/hermets-gatekeeper ts-status \

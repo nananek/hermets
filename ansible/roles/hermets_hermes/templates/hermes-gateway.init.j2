@@ -1,0 +1,21 @@
+#!/sbin/openrc-run
+
+description="Hermes Agent gateway"
+
+supervisor=supervise-daemon
+command="{{ hermets_hermes_gateway_wrapper }}"
+command_user="{{ hermets_hermes_user }}:{{ hermets_hermes_user }}"
+pidfile="/run/{{ hermets_hermes_gateway_service_name }}/{{ hermets_hermes_gateway_service_name }}.pid"
+output_log="{{ hermets_hermes_gateway_log_dir }}/current.log"
+error_log="{{ hermets_hermes_gateway_log_dir }}/current.log"
+respawn_delay=5
+
+depend() {
+    need net
+    after hermets-gatekeeper tailscale
+}
+
+start_pre() {
+    checkpath --directory --owner {{ hermets_hermes_user }}:{{ hermets_hermes_user }} --mode 0750 /run/{{ hermets_hermes_gateway_service_name }}
+    checkpath --directory --owner {{ hermets_hermes_user }}:{{ hermets_hermes_user }} --mode 0750 {{ hermets_hermes_gateway_log_dir }}
+}

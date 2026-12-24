@@ -49,7 +49,16 @@
     HERMES_HOME: "{{ hermets_mcp_hermes_home }}"
     PATH: "{{ hermets_mcp_hermes_launcher | dirname }}:{{ hermets_mcp_hermes_home }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
   when: hermets_mcp_current_servers != hermets_mcp_servers_rendered
+  register: hermets_mcp_config_change
   no_log: true
+
+- name: Restart hermes-gateway after MCP configuration change
+  ansible.builtin.service:
+    name: "{{ hermets_hermes_gateway_service_name | default('hermes-gateway') }}"
+    state: restarted
+  when:
+    - hermets_mcp_config_change is changed
+    - hermets_hermes_gateway_service_enabled | default(true) | bool
 
 - name: Ensure Hermes configuration permissions
   ansible.builtin.file:

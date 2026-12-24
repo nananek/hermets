@@ -91,7 +91,7 @@ Tailscale は2つの独立したノードとして動きます。
 
 ## Hermes の配置
 
-`hermets_hermes` ロールが公式インストーラーを `agent` ユーザーとして実行し、コードを `~/.hermes/hermes-agent`、起動コマンドを `~/.local/bin/hermes`、データを `~/.hermes` に置きます。すべて `agent` 所有なので、`hermes update` による自己更新が sudo なしで動きます。プレイブックは `.hermes-bootstrap-complete` が存在する場合はインストールをスキップし、更新を Hermes 自身に任せます。
+`hermets_hermes` ロールが公式インストーラーを `agent` ユーザーとして実行し、コードを `~/.hermes/hermes-agent`、起動コマンドを `~/.local/bin/hermes`、データを `~/.hermes` に置きます。すべて `agent` 所有なので、`hermes update` による自己更新が sudo なしで動きます。プレイブックは `.hermes-bootstrap-complete` が存在する場合はインストールをスキップし、更新を Hermes 自身に任せます。Hermes gateway は OpenRC の `hermes-gateway` サービス (`supervise-daemon`) として `agent` で起動し、`/etc/hermets-agent/env` を読み込んで `hermes gateway run --external-supervisor` を実行します。
 
 インストールと自己更新の通信は `HTTP_PROXY` / `HTTPS_PROXY` でゲートキーパープロキシを通します。そのため `hermets_hermes_update_allow_domains` のドメイン（GitHub、PyPI、Node.js、npm、uv 配布元など）を `policy.persistent_allow_domains` に自動で含めます。
 

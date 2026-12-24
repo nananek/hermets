@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+
+export HOME="{{ hermets_hermes_home | dirname }}"
+export USER="{{ hermets_hermes_user }}"
+export LOGNAME="{{ hermets_hermes_user }}"
+export HERMES_HOME="{{ hermets_hermes_home }}"
+export PATH="{{ hermets_hermes_launcher | dirname }}:{{ hermets_hermes_home }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+if [ -r "{{ hermets_hermes_env_file }}" ]; then
+    . "{{ hermets_hermes_env_file }}"
+fi
+
+cd "$HOME"
+exec "{{ hermets_hermes_launcher }}" gateway run --external-supervisor "$@"

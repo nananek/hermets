@@ -1,0 +1,7 @@
+---
+- name: Restart hermes-gateway
+  ansible.builtin.service:
+    name: "{{ hermets_hermes_gateway_service_name }}"
+    state: restarted
+  listen: restart hermes-gateway
+  when: hermets_hermes_gateway_service_enabled | bool

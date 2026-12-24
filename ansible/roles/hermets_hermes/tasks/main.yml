@@ -81,3 +81,28 @@
 - name: Show installed Hermes version
   ansible.builtin.debug:
     msg: "{{ hermets_hermes_version.stdout_lines | default([]) | join(' ') }}"
+
+- name: Install Hermes gateway launcher
+  ansible.builtin.template:
+    src: hermes-gateway-wrapper.sh.j2
+    dest: "{{ hermets_hermes_gateway_wrapper }}"
+    owner: root
+    group: root
+    mode: "0755"
+  notify: restart hermes-gateway
+
+- name: Install hermes-gateway OpenRC service
+  ansible.builtin.template:
+    src: hermes-gateway.init.j2
+    dest: "/etc/init.d/{{ hermets_hermes_gateway_service_name }}"
+    owner: root
+    group: root
+    mode: "0755"
+  notify: restart hermes-gateway
+
+- name: Enable and start hermes-gateway service
+  ansible.builtin.service:
+    name: "{{ hermets_hermes_gateway_service_name }}"
+    enabled: true
+    state: started
+  when: hermets_hermes_gateway_service_enabled | bool

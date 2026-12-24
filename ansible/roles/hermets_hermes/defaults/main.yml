@@ -12,6 +12,11 @@ hermets_hermes_non_interactive: true
 hermets_hermes_skip_setup: true
 hermets_hermes_skip_browser: true
 hermets_hermes_extra_install_args: []
+hermets_hermes_gateway_service_enabled: true
+hermets_hermes_gateway_service_name: hermes-gateway
+hermets_hermes_gateway_wrapper: /usr/local/bin/hermes-gateway
+hermets_hermes_gateway_log_dir: /var/log/hermes-gateway
+hermets_hermes_env_file: "{{ hermets_agent_env_dir | default('/etc/hermets-agent') }}/env"
 hermets_proxy_listen: 127.0.0.1:18080
 hermets_gatekeeper_ca_public_cert: /usr/local/share/ca-certificates/hermets-gatekeeper-ca.crt
 hermets_ca_bundle_path: /etc/ssl/certs/ca-certificates.crt
