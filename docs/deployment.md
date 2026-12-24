@@ -7,7 +7,7 @@
 - Discord bot と投稿先チャンネル、承認者にする Discord ユーザー ID を用意していること
 - Hermes 用ホスト `tailscaled` の Tailscale auth key を用意していること。`hermets-gatekeeper` の tsnet は auth key なしで URL 認証できる
 - `tailscale`、`samba-client`、`bubblewrap`、`git`、`openssh`、`vim`、`sudo` などのパッケージを APK リポジトリから取得できること
-- 対象ホストから Hermes のインストール元（`hermes-agent.nousresearch.com`、GitHub、PyPI、nodejs.org、npm）へ到達できること。`agent` のインストールはゲートキーパーのプロキシ経由、インストーラーの取得は root で行う
+- 対象ホストから Hermes のインストール元（`hermes-agent.nousresearch.com`、`hermes-assets.nousresearch.com`、GitHub、PyPI、nodejs.org、npm）へ到達できること。`agent` のインストールはゲートキーパーのプロキシ経由、インストーラーの取得は root で行う
 
 ## Cloud Init で maintainer を作る
 
@@ -79,7 +79,7 @@ sudo hermets-gatekeeper ts-status --config /etc/hermets-gatekeeper/config.yaml
 
 認証が終わると `state` が `Running` になり、`auth_url` は空になります。ログイン URL はサービスログ `/var/log/hermets-gatekeeper/current.log` にも出ます。ログイン URL はノードを認証できる値なので、必要な人だけが読める場所で扱ってください。認証後は `http://hermets-gatekeeper:8080/` で Web コンソールを開けます。
 
-Hermes は公式インストーラーで `agent` の `~/.hermes/hermes-agent` に導入され、`~/.local/bin/hermes` から起動できます。プレイブックは `.install_method` がある場合は再インストールをスキップし、更新は `agent` の `hermes update` に任せます。
+Hermes は公式インストーラーで `agent` の `~/.hermes/hermes-agent` に導入され、`~/.local/bin/hermes` から起動できます。プレイブックは `.hermes-bootstrap-complete` がある場合は再インストールをスキップし、更新は `agent` の `hermes update` に任せます。
 
 ```sh
 sudo -u agent -H sh -lc 'hermes --version'

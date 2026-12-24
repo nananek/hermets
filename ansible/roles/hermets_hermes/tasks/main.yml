@@ -50,7 +50,7 @@
     UV_NO_CONFIG: "1"
   args:
     chdir: "/home/{{ hermets_hermes_user }}"
-    creates: "{{ hermets_hermes_install_dir }}/.install_method"
+    creates: "{{ hermets_hermes_install_dir }}/.hermes-bootstrap-complete"
 
 - name: Check Hermes launcher
   ansible.builtin.stat:

@@ -56,6 +56,7 @@ hermets_hermes_update_allow_domains:
   - "*.nodejs.org"
   - registry.npmjs.org
   - hermes-agent.nousresearch.com
+  - hermes-assets.nousresearch.com
   - playwright.azureedge.net
   - cdn.playwright.dev
   - playwright.download.prss.microsoft.com
