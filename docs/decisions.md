@@ -76,6 +76,22 @@
 
 却下した案: `uv tool install hermes-agent` で PyPI の wheel を入れる方法。配置は軽くなりますが、公式インストーラーが作る git レイアウトや検出されるインストール方式とずれる可能性があります。
 
+## remote-gpg-agent はクライアントだけを置く
+
+採用: `agent` ユーザーに upstream の `rga` クライアントを置き、mTLS 用の CA 証明書・クライアント証明書・秘密鍵・署名鍵 fingerprint を Vault から配置します。git の `gpg.program` は `~/.local/bin/rga-gpg-sign` にして、コミット署名を `rga gpg-compat` へ委譲します。
+
+理由: 署名サーバとパスキー管理は upstream の別ホスト配備に任せ、hermets 側は端末認証と git 設定だけを冪等に管理するためです。秘密鍵は `0600`、設定ディレクトリは `0700` にして `agent` 所有にします。
+
+却下した案: hermets ホストに remote-gpg-agent サーバも同居させる方法。upstream は Tailscale サイドカー付きの別ホスト配備を前提にしており、Alpine の OpenRC と Docker Compose の管理が重なります。
+
+## Hermes の MCP 設定は Vault から生成する
+
+採用: Vault の `hermets_mcp_servers` を Hermes の `mcp_servers` に反映し、HTTP サーバーの `credential` からゲートキーパーの恒常許可とヘッダー差し替えを生成します。更新は `hermes config set` を使い、ほかの Hermes 設定キーを保ちます。
+
+理由: MCP サーバーの追加・削除を Vault とプレイブックだけで再現でき、実トークンを Hermes の設定ファイルへ置かずに済むためです。ゲートキーパーは Hermes の stdio サーバーとして既定で設定します。
+
+却下した案: サンプル JSON を手で `~/.hermes/config.yaml` に転記する方法。MCP のドメイン許可と差し替えルートが Hermes 設定と二重管理になり、更新漏れが起きます。
+
 ## Web コンソールは tailnet の既存リスナーに載せる
 
 採用: `tsnet` の `:8080` リスナーに、単一 HTML に CSS と JavaScript を埋め込んだ Web コンソールを追加します。`/` で状態を表示し、`/api/status` で JSON を返し、`POST /api/grants/revoke` で有効な許可だけを取り消せます。承認・拒否は Discord に限定し、ログイン URL と秘密トークンは出しません。

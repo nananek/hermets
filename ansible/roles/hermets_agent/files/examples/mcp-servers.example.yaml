@@ -1,0 +1,13 @@
+mcp_servers:
+  hermets-gatekeeper:
+    command: socat
+    args:
+      - UNIX-CONNECT:/run/hermets-gatekeeper/mcp.sock
+      - STDIO
+  persistent-example-mcp:
+    url: https://mcp.example.com/mcp
+    headers:
+      Authorization: "Bearer HERMETS_REPLACE_THIS"
+    tools:
+      resources: false
+      prompts: false

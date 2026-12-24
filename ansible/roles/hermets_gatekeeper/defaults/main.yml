@@ -54,4 +54,17 @@ hermets_discord_bot_token: ""
 hermets_persistent_allow_domains: []
 hermets_hermes_update_allow_domains: []
 hermets_credentials: []
+hermets_mcp_derived_domains: []
+hermets_mcp_derived_credentials: []
+hermets_gatekeeper_allow_domains: >-
+  {{
+    (hermets_persistent_allow_domains | default([]))
+    + (hermets_hermes_update_allow_domains | default([]))
+    + (hermets_mcp_derived_domains | default([]))
+  }}
+hermets_gatekeeper_credentials: >-
+  {{
+    (hermets_credentials | default([]))
+    + (hermets_mcp_derived_credentials | default([]))
+  }}
 hermets_gatekeeper_tailscale_authkey: ""

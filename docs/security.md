@@ -53,6 +53,9 @@ MITM は `credentials` に登録したホストだけで行い、それ以外の
 - `bubblewrap` の例は `--share-net` を使い、nftables とプロキシの制御を維持します。`--unshare-net` にするとネットワーク名前空間が分離され、プロキシにも接続できなくなります。
 - ループバックへの通信は許可しているため、同じホストで待ち受ける別サービスがあれば `agent` から接続できます。ループバックに秘密を扱うサービスを置く場合は、別の認証を付けてください。
 - Hermes の自律更新用に、`hermets_hermes_update_allow_domains` のドメイン（GitHub、PyPI、Node.js、npm など）を恒常許可しています。この一覧はアプリケーションの供給網であり、侵害されると `agent` が悪意ある更新を取得する可能性があります。不要なドメインは削除し、可能ならコミットやバージョンを固定してください。
+- `hermets_mcp_servers` の HTTP サーバーに `credential` を付けると、URL ホストが恒常許可ドメインに自動追加されます。Vault に登録した MCP サーバーだけを許可する前提で、不要なサーバー定義は削除してください。実トークンはゲートキーパーの `0600` シークレットファイルにあり、Hermes の `~/.hermes/config.yaml` にはプレースホルダーだけを書きます。
+- remote-gpg-agent のクライアント秘密鍵は `~/.config/remote-gpg-agent/client.key` に `agent` 所有の `0600` で置き、ディレクトリは `0700` にします。秘密鍵と Vault の `hermets_rga_client_key` は同じ機密として扱ってください。クライアント証明書を失効させるには remote-gpg-agent サーバ側の `RGA_REVOKED_CLIENT_FPS` を更新する必要があります。
+- remote-gpg-agent の `rga` は tailnet 上のサーバへ直接接続します。tailnet 宛て通信は nftables で許可されているため、サーバまたは tailnet ノードが侵害されると `agent` の署名要求が影響を受けます。ただし返却された署名は `rga` がピン留めした fingerprint と送信データで検証します。
 - Web コンソールは tailnet 内の `:8080` で誰にでも状態を見せ、有効な許可を取り消せます。新しい許可の作成や承認はできません。コンソールの内容を限定したい場合は tailnet の ACL を使ってください。
 
 ## デプロイ時の確認項目

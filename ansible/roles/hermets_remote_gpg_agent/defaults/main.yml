@@ -1,0 +1,21 @@
+hermets_rga_enabled: true
+hermets_rga_user: "{{ hermets_agent_user | default('agent') }}"
+hermets_rga_group: "{{ hermets_agent_user | default('agent') }}"
+hermets_rga_home: "/home/{{ hermets_rga_user }}"
+hermets_rga_binary: "{{ playbook_dir }}/../dist/rga-linux-{{ {'x86_64': 'amd64', 'aarch64': 'arm64'}[ansible_architecture] }}"
+hermets_rga_bin_path: /usr/local/bin/rga
+hermets_rga_config_dir: "{{ hermets_rga_home }}/.config/remote-gpg-agent"
+hermets_rga_config_path: "{{ hermets_rga_config_dir }}/config.json"
+hermets_rga_ca_cert_path: "{{ hermets_rga_config_dir }}/ca.pem"
+hermets_rga_client_cert_path: "{{ hermets_rga_config_dir }}/client.pem"
+hermets_rga_client_key_path: "{{ hermets_rga_config_dir }}/client.key"
+hermets_rga_wrapper_path: "{{ hermets_rga_home }}/.local/bin/rga-gpg-sign"
+hermets_rga_gitconfig_path: "{{ hermets_rga_home }}/.gitconfig"
+hermets_rga_url: ""
+hermets_rga_ca_cert: ""
+hermets_rga_client_cert: ""
+hermets_rga_client_key: ""
+hermets_rga_server_fingerprint_sha256: ""
+hermets_rga_default_key_fingerprint: ""
+hermets_rga_timeout_sec: 900
+hermets_rga_git_signing_enabled: true

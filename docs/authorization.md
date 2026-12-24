@@ -44,7 +44,7 @@ credentials:
 
 `persistent_allow_domains` はネットワーク到達を恒常許可します。`credentials` はそのホスト向けの認証ヘッダーを差し替えます。両方を設定しないと、MCP のホストへ到達できてもトークンが書き換わらず、プレースホルダーのまま上流へ送ろうとしてプロキシが拒否します。
 
-恒常許可ドメインを追加するときは Ansible Vault の `hermets_persistent_allow_domains` と、必要なら `hermets_credentials` を更新してプレイブックを再実行します。
+恒常許可ドメインを追加するときは Ansible Vault の `hermets_persistent_allow_domains` と、必要なら `hermets_credentials` を更新してプレイブックを再実行します。Hermes の MCP サーバーを `hermets_mcp_servers` に定義し、HTTP サーバーへ `credential` を付けた場合は、その URL ホストの恒常許可と認証情報ルートが自動で追加されます。詳細は [mcp.md](mcp.md) を参照してください。
 
 ## MCP ツールの引数
 

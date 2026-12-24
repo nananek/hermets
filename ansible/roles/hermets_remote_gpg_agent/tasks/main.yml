@@ -1,0 +1,113 @@
+---
+- name: Skip remote-gpg-agent client setup when disabled
+  ansible.builtin.meta: end_role
+  when: not (hermets_rga_enabled | bool)
+
+- name: Validate rga binary exists on controller
+  ansible.builtin.stat:
+    path: "{{ hermets_rga_binary }}"
+  delegate_to: localhost
+  become: false
+  run_once: true
+  register: hermets_rga_binary_stat
+
+- name: Fail when rga binary has not been built
+  ansible.builtin.assert:
+    that:
+      - hermets_rga_binary_stat.stat.exists
+      - hermets_rga_binary_stat.stat.isreg
+    fail_msg: >-
+      rga binary not found at {{ hermets_rga_binary }}.
+      Run `make release-rga` from the repository root before running Ansible.
+  run_once: true
+
+- name: Install rga client binary
+  ansible.builtin.copy:
+    src: "{{ hermets_rga_binary }}"
+    dest: "{{ hermets_rga_bin_path }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Create remote-gpg-agent client directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ hermets_rga_user }}"
+    group: "{{ hermets_rga_group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ hermets_rga_home }}/.config", mode: "0700" }
+    - { path: "{{ hermets_rga_config_dir }}", mode: "0700" }
+    - { path: "{{ hermets_rga_home }}/.local", mode: "0700" }
+    - { path: "{{ hermets_rga_wrapper_path | dirname }}", mode: "0755" }
+
+- name: Install remote-gpg-agent CA certificate
+  ansible.builtin.copy:
+    dest: "{{ hermets_rga_ca_cert_path }}"
+    content: "{{ hermets_rga_ca_cert | trim }}\n"
+    owner: "{{ hermets_rga_user }}"
+    group: "{{ hermets_rga_group }}"
+    mode: "0600"
+
+- name: Install remote-gpg-agent client certificate
+  ansible.builtin.copy:
+    dest: "{{ hermets_rga_client_cert_path }}"
+    content: "{{ hermets_rga_client_cert | trim }}\n"
+    owner: "{{ hermets_rga_user }}"
+    group: "{{ hermets_rga_group }}"
+    mode: "0600"
+  no_log: true
+
+- name: Install remote-gpg-agent client private key
+  ansible.builtin.copy:
+    dest: "{{ hermets_rga_client_key_path }}"
+    content: "{{ hermets_rga_client_key | trim }}\n"
+    owner: "{{ hermets_rga_user }}"
+    group: "{{ hermets_rga_group }}"
+    mode: "0600"
+  no_log: true
+
+- name: Render remote-gpg-agent client configuration
+  ansible.builtin.template:
+    src: config.json.j2
+    dest: "{{ hermets_rga_config_path }}"
+    owner: "{{ hermets_rga_user }}"
+    group: "{{ hermets_rga_group }}"
+    mode: "0600"
+
+- name: Install git signing wrapper for remote-gpg-agent
+  ansible.builtin.copy:
+    src: rga-gpg-sign
+    dest: "{{ hermets_rga_wrapper_path }}"
+    owner: "{{ hermets_rga_user }}"
+    group: "{{ hermets_rga_group }}"
+    mode: "0755"
+
+- name: Configure git to use remote-gpg-agent for OpenPGP signatures
+  community.general.git_config:
+    scope: file
+    file: "{{ hermets_rga_gitconfig_path }}"
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+  become: true
+  become_user: "{{ hermets_rga_user }}"
+  loop:
+    - { name: gpg.program, value: "{{ hermets_rga_wrapper_path }}" }
+    - { name: gpg.format, value: openpgp }
+  when: hermets_rga_git_signing_enabled | bool
+
+- name: Configure git signing key and enable commit signing
+  community.general.git_config:
+    scope: file
+    file: "{{ hermets_rga_gitconfig_path }}"
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+  become: true
+  become_user: "{{ hermets_rga_user }}"
+  loop:
+    - { name: user.signingkey, value: "{{ hermets_rga_default_key_fingerprint | upper }}" }
+    - { name: commit.gpgsign, value: "true" }
+  when:
+    - hermets_rga_git_signing_enabled | bool
+    - (hermets_rga_default_key_fingerprint | default('') | length) == 40

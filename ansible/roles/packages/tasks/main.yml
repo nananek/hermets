@@ -22,6 +22,7 @@
     - smbclient --version
     - vim --version
     - git --version
+    - gpg --version
     - sudo --version
     - uv --version
   changed_when: false

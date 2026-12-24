@@ -28,12 +28,12 @@ discord:
   allow_persistent_approval: {{ (hermets_discord_allow_persistent_approval | default(false) | bool) | to_json }}
 policy:
   allowed_ports: {{ hermets_allowed_ports | to_json }}
-  persistent_allow_domains: {{ ((hermets_persistent_allow_domains | default([])) + (hermets_hermes_update_allow_domains | default([]))) | unique | to_json }}
-{% if (hermets_credentials | default([])) | length == 0 %}
+  persistent_allow_domains: {{ hermets_gatekeeper_allow_domains | unique | to_json }}
+{% if hermets_gatekeeper_credentials | length == 0 %}
 credentials: []
 {% else %}
 credentials:
-{% for cred in hermets_credentials %}
+{% for cred in hermets_gatekeeper_credentials %}
   - name: {{ cred.name | to_json }}
     hosts: {{ cred.hosts | to_json }}
     header: {{ (cred.header | default('Authorization')) | to_json }}

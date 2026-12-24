@@ -5,6 +5,7 @@ hermets_requested_packages:
   - bubblewrap
   - git
   - openssh
+  - gnupg
   - sudo
   - vim
 

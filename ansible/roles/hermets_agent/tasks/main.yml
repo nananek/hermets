@@ -39,7 +39,7 @@
     group: root
     mode: "0644"
   loop:
-    - mcp-servers.example.json
+    - mcp-servers.example.yaml
     - bwrap-example.sh
 
 - name: Configure resolver to use allowed DNS servers

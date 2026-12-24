@@ -60,7 +60,7 @@ Unix ドメインソケットは改行区切りの JSON-RPC 2.0（MCP の stdio 
 - `list_credential_routes`: 認証情報差し替え対象のホストとプレースホルダーを返す（秘密は返さない）
 - `get_tailscale_status`: 埋め込み tsnet ノードの状態、ホスト名、Tailscale IP を返す。ログイン URL は返さない
 
-Hermes が Unix socket を直接扱えない場合は、`socat UNIX-CONNECT:/run/hermets-gatekeeper/mcp.sock STDIO` を MCP コマンドとして設定します。設定例は `/etc/hermets-agent/examples/mcp-servers.example.json` にあります。
+Hermes が Unix socket を直接扱えない場合は、`socat UNIX-CONNECT:/run/hermets-gatekeeper/mcp.sock STDIO` を MCP コマンドとして設定します。設定例は `/etc/hermets-agent/examples/mcp-servers.example.yaml` にあります。
 
 ## 認証情報差し替えプロキシ
 
@@ -94,6 +94,18 @@ Tailscale は2つの独立したノードとして動きます。
 `hermets_hermes` ロールが公式インストーラーを `agent` ユーザーとして実行し、コードを `~/.hermes/hermes-agent`、起動コマンドを `~/.local/bin/hermes`、データを `~/.hermes` に置きます。すべて `agent` 所有なので、`hermes update` による自己更新が sudo なしで動きます。プレイブックは `.hermes-bootstrap-complete` が存在する場合はインストールをスキップし、更新を Hermes 自身に任せます。
 
 インストールと自己更新の通信は `HTTP_PROXY` / `HTTPS_PROXY` でゲートキーパープロキシを通します。そのため `hermets_hermes_update_allow_domains` のドメイン（GitHub、PyPI、Node.js、npm、uv 配布元など）を `policy.persistent_allow_domains` に自動で含めます。
+
+## MCP 設定
+
+`hermets_mcp` ロールは、`hermets_mcp_default_servers` と Vault の `hermets_mcp_servers` をマージし、`~/.hermes/config.yaml` の `mcp_servers` を更新します。既定ではゲートキーパーの Unix socket を `socat` で stdio にブリッジする `hermets-gatekeeper` サーバーが入ります。
+
+HTTP サーバーに `credential` を書くと、Hermes 側にはプレースホルダーのヘッダーだけを書き、実トークンはゲートキーパーの `0600` シークレットファイルへ置きます。同時に URL のホストを恒常許可ドメインへ追加し、ゲートキーパーにヘッダー差し替えルートを登録します。プレイブックは `hermes config set` で `mcp_servers` だけを更新し、他の設定キーを保ちます。詳細は [mcp.md](mcp.md) を参照してください。
+
+## remote-gpg-agent クライアント
+
+`hermets_remote_gpg_agent` ロールは、`agent` ユーザーに `rga` クライアントと mTLS 用の証明書・秘密鍵を配置します。証明書と秘密鍵は Vault の PEM 値から書き、`~/.config/remote-gpg-agent/` を `0700`、各ファイルを `0600` にします。
+
+git の `gpg.program` には `~/.local/bin/rga-gpg-sign` を設定し、`rga gpg-compat` 経由でリモート署名します。`rga` の通信は tailnet 上の `https://rga.<tailnet>.ts.net:8443` へ直接接続し、署名には PWA のパスキー承認を使います。詳細は [remote-gpg-agent.md](remote-gpg-agent.md) を参照してください。
 
 ## 状態ファイル
 
