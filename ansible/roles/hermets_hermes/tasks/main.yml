@@ -82,6 +82,48 @@
   ansible.builtin.debug:
     msg: "{{ hermets_hermes_version.stdout_lines | default([]) | join(' ') }}"
 
+- name: Read current Hermes Webapp configuration
+  ansible.builtin.command:
+    argv:
+      - "{{ hermets_hermes_launcher }}"
+      - config
+      - get
+      - webapp
+      - --json
+  become: true
+  become_user: "{{ hermets_hermes_user }}"
+  environment:
+    HOME: "/home/{{ hermets_hermes_user }}"
+    HERMES_HOME: "{{ hermets_hermes_home }}"
+    PATH: "{{ hermets_hermes_launcher | dirname }}:{{ hermets_hermes_home }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+  changed_when: false
+  register: hermets_hermes_webapp_current
+
+- name: Configure Hermes Webapp
+  ansible.builtin.command:
+    argv:
+      - "{{ hermets_hermes_launcher }}"
+      - config
+      - set
+      - --force
+      - "webapp.{{ item.key }}"
+      - "{{ item.value }}"
+  become: true
+  become_user: "{{ hermets_hermes_user }}"
+  environment:
+    HOME: "/home/{{ hermets_hermes_user }}"
+    HERMES_HOME: "{{ hermets_hermes_home }}"
+    PATH: "{{ hermets_hermes_launcher | dirname }}:{{ hermets_hermes_home }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+  loop:
+    - { key: enabled, value: "{{ 'true' if (hermets_hermes_webapp_enabled | bool) else 'false' }}" }
+    - { key: host, value: "{{ hermets_hermes_webapp_host }}" }
+    - { key: port, value: "{{ hermets_hermes_webapp_port | string }}" }
+  when: >-
+    (hermets_hermes_webapp_current.stdout | from_json)[item.key]
+    | string
+    | lower != (item.value | string | lower)
+  notify: restart hermes-gateway
+
 - name: Install Hermes gateway launcher
   ansible.builtin.template:
     src: hermes-gateway-wrapper.sh.j2

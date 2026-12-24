@@ -89,7 +89,7 @@ sudo hermets-gatekeeper ts-status --config /etc/hermets-gatekeeper/config.yaml
 
 認証が終わると `state` が `Running` になり、`auth_url` は空になります。ログイン URL はサービスログ `/var/log/hermets-gatekeeper/current.log` にも出ます。ログイン URL はノードを認証できる値なので、必要な人だけが読める場所で扱ってください。tailnet の MagicDNS と HTTPS を有効にしていれば、認証後は `https://hermets-gatekeeper/` で Web コンソールを開けます。`http://hermets-gatekeeper/` は HTTPS にリダイレクトされ、従来の `http://hermets-gatekeeper:8080/` も使えます。
 
-Hermes は公式インストーラーで `agent` の `~/.hermes/hermes-agent` に導入され、`~/.local/bin/hermes` から起動できます。プレイブックは `.hermes-bootstrap-complete` がある場合は再インストールをスキップし、更新は `agent` の `hermes update` に任せます。Hermes gateway は OpenRC の `hermes-gateway` サービスとして `agent` ユーザーで自動起動します (`hermes gateway run --external-supervisor`、`/etc/hermets-agent/env` を読み込み)。停止・無効化する場合は `hermets_hermes_gateway_service_enabled: false` を使います。
+Hermes は公式インストーラーで `agent` の `~/.hermes/hermes-agent` に導入され、`~/.local/bin/hermes` から起動できます。プレイブックは `.hermes-bootstrap-complete` がある場合は再インストールをスキップし、更新は `agent` の `hermes update` に任せます。Hermes gateway は OpenRC の `hermes-gateway` サービスとして `agent` ユーザーで自動起動します (`hermes gateway run --external-supervisor`、`/etc/hermets-agent/env` を読み込み)。停止・無効化する場合は `hermets_hermes_gateway_service_enabled: false` を使います。Hermes Webapp は既定で有効化し、`127.0.0.1:9120` で待ち受けます (`hermets_hermes_webapp_enabled: true`、`hermets_hermes_webapp_host: 127.0.0.1`、`hermets_hermes_webapp_port: 9120`)。
 
 ```sh
 sudo -u agent -H sh -lc 'hermes --version'
