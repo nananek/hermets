@@ -72,8 +72,16 @@ credentials:
 
 `proxy_url`、各ルートの `name`、`hosts`、`header`、`placeholder` を返します。実際のトークンや秘密ファイルのパスは返しません。
 
+### `get_tailscale_status`
+
+埋め込み tsnet ノードの `enabled`、`hostname`、`state`、`tailscale_ips`、`error` を返します。ログイン URL は返しません。認証 URL はホスト上の状態ファイルとログだけで確認します。
+
 ## Discord ボットの設定
 
 Discord Developer Portal で bot を作り、Message Content Intent は不要です。必要なのはギルドのチャンネルへメッセージを投稿する権限と、ボタンのインタラクションを受け取る権限です。`hermets-gatekeeper` は `IntentsGuilds | IntentDirectMessages` だけを要求します。
 
 Discord を無効にした構成 (`discord.enabled: false`) では、`request_network_access` は「discord approvals are disabled」で失敗します。恒常許可ドメインと認証情報差し替えだけで動かしたい検証向けの設定ですが、本番では無効にしないでください。
+
+## Web コンソールと認可
+
+Web コンソールの `POST /api/grants/revoke` は有効な許可を取り消せますが、新しい許可を作成したり承認待ちを承認したりはできません。認可の判断は常に Discord の承認ユーザーが行います。コンソールは tailnet 内にだけ公開されるため、状態を見せたくない相手が tailnet にいる場合は ACL で制限してください。

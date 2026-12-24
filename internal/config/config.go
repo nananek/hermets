@@ -58,6 +58,7 @@ type TailscaleConfig struct {
 	Enabled     bool   `yaml:"enabled"`
 	Hostname    string `yaml:"hostname"`
 	StateDir    string `yaml:"state_dir"`
+	StatusFile  string `yaml:"status_file"`
 	AuthKeyFile string `yaml:"auth_key_file"`
 	ControlURL  string `yaml:"control_url"`
 	ListenAddr  string `yaml:"listen_addr"`
@@ -85,7 +86,7 @@ type CredentialConfig struct {
 	Hosts       []string `yaml:"hosts"`
 	Header      string   `yaml:"header"`
 	Placeholder string   `yaml:"placeholder"`
-	Prefix      string   `yaml:"prefix"`
+	Prefix      *string  `yaml:"prefix"`
 	SecretFile  string   `yaml:"secret_file"`
 }
 
@@ -117,6 +118,7 @@ func Default() Config {
 			Enabled:    true,
 			Hostname:   "hermets-gatekeeper",
 			StateDir:   "/var/lib/hermets-gatekeeper/tsnet",
+			StatusFile: "/var/lib/hermets-gatekeeper/tailscale-status.json",
 			ListenAddr: ":8080",
 		},
 		Discord: DiscordConfig{
@@ -158,8 +160,9 @@ func Load(path string) (*Config, error) {
 		if c.Placeholder == "" {
 			c.Placeholder = DefaultPlaceholder
 		}
-		if c.Prefix == "" {
-			c.Prefix = "Bearer "
+		if c.Prefix == nil {
+			prefix := "Bearer "
+			c.Prefix = &prefix
 		}
 	}
 	if err := cfg.Validate(); err != nil {
@@ -259,6 +262,9 @@ func validateTailscale(t TailscaleConfig) error {
 	if t.StateDir == "" {
 		return errors.New("tailscale.state_dir is required when enabled")
 	}
+	if t.StatusFile != "" && !filepath.IsAbs(t.StatusFile) {
+		return errors.New("tailscale.status_file must be an absolute path")
+	}
 	if t.ListenAddr != "" {
 		if _, _, err := net.SplitHostPort(t.ListenAddr); err != nil {
 			return fmt.Errorf("tailscale.listen_addr: %w", err)
@@ -353,7 +359,7 @@ func validateCredentials(creds []CredentialConfig) error {
 		if c.Placeholder == "" || strings.ContainsAny(c.Placeholder, "\r\n") {
 			return fmt.Errorf("credentials[%d].placeholder is invalid", i)
 		}
-		if strings.ContainsAny(c.Prefix, "\r\n") {
+		if c.Prefix != nil && strings.ContainsAny(*c.Prefix, "\r\n") {
 			return fmt.Errorf("credentials[%d].prefix is invalid", i)
 		}
 		if !filepath.IsAbs(c.SecretFile) {

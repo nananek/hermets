@@ -12,16 +12,24 @@ hermets_discord_allow_persistent_approval: false
 # Both Tailscale nodes are separate from each other:
 # - gatekeeper: embedded tsnet node inside hermets-gatekeeper
 # - agent: host tailscaled used by Hermes
-hermets_gatekeeper_tailscale_authkey: "tskey-auth-REPLACE_GATEKEEPER_KEY"
+# Leave the gatekeeper key empty to authenticate the tsnet node through the
+# login URL written to /var/lib/hermets-gatekeeper/tailscale-status.json and
+# the service log. Set a key only when unattended provisioning is required.
+hermets_gatekeeper_tailscale_authkey: ""
 hermets_agent_tailscale_authkey: "tskey-auth-REPLACE_AGENT_KEY"
 
 # Domains allowed persistently without a per-request Discord approval.
 # Use this for MCP endpoints that Hermes must reach continuously.
 hermets_persistent_allow_domains: []
 
-# Persistent MCP endpoints whose Authorization header is rewritten by the
-# gatekeeper proxy after TLS interception.
-# Hermes sends "Authorization: Bearer HERMETS_REPLACE_THIS" and never sees "secret".
+# Persistent MCP endpoints and LLM API endpoints whose auth header is rewritten
+# by the gatekeeper proxy after TLS interception.
+# Hermes sends "Authorization: Bearer HERMETS_REPLACE_THIS" (or a custom
+# header/placeholder) and never sees "secret".
+# For Anthropic-style x-api-key, use:
+#   header: x-api-key
+#   placeholder: "HERMETS_REPLACE_THIS"
+#   prefix: ""
 hermets_credentials: []
 # hermets_credentials:
 #   - name: example-mcp

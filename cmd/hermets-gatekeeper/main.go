@@ -16,6 +16,7 @@ import (
 
 	"github.com/nananek/hermets/internal/auth"
 	"github.com/nananek/hermets/internal/config"
+	"github.com/nananek/hermets/internal/console"
 	"github.com/nananek/hermets/internal/discord"
 	"github.com/nananek/hermets/internal/firewall"
 	"github.com/nananek/hermets/internal/mcp"
@@ -40,6 +41,8 @@ func main() {
 		err = cmdPrintFirewall(os.Args[2:])
 	case "check-config":
 		err = cmdCheckConfig(os.Args[2:])
+	case "ts-status":
+		err = cmdTsStatus(os.Args[2:])
 	case "version", "--version", "-version":
 		fmt.Println(version)
 	case "help", "--help", "-h":
@@ -62,6 +65,7 @@ Usage:
   hermets-gatekeeper gen-ca --cert PATH --key PATH
   hermets-gatekeeper print-firewall --config PATH
   hermets-gatekeeper check-config --config PATH
+  hermets-gatekeeper ts-status --config PATH
   hermets-gatekeeper version
 `, version)
 }
@@ -133,6 +137,39 @@ func cmdCheckConfig(args []string) error {
 	return nil
 }
 
+func cmdTsStatus(args []string) error {
+	fs := flag.NewFlagSet("ts-status", flag.ContinueOnError)
+	configPath := fs.String("config", "/etc/hermets-gatekeeper/config.yaml", "path to config file")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	cfg, err := config.Load(*configPath)
+	if err != nil {
+		return err
+	}
+	path := tailscaleStatusFile(cfg)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) && !cfg.Tailscale.Enabled {
+			fmt.Println(`{"enabled":false}`)
+			return nil
+		}
+		return fmt.Errorf("read tailscale status: %w", err)
+	}
+	if len(data) > 0 && data[len(data)-1] != '\n' {
+		data = append(data, '\n')
+	}
+	_, err = os.Stdout.Write(data)
+	return err
+}
+
+func tailscaleStatusFile(cfg *config.Config) string {
+	if cfg.Tailscale.StatusFile != "" {
+		return cfg.Tailscale.StatusFile
+	}
+	return filepath.Join(cfg.Server.StateDir, "tailscale-status.json")
+}
+
 func validateRuntimeFiles(cfg *config.Config) error {
 	for _, cred := range cfg.Credentials {
 		if _, err := config.ReadSecretFile(cred.SecretFile); err != nil {
@@ -195,12 +232,16 @@ func run(ctx context.Context, cfg *config.Config, logger *slog.Logger) error {
 		if err != nil {
 			return fmt.Errorf("credential %s: %w", c.Name, err)
 		}
+		prefix := "Bearer "
+		if c.Prefix != nil {
+			prefix = *c.Prefix
+		}
 		credentials = append(credentials, proxy.Credential{
 			Name:        c.Name,
 			Hosts:       c.Hosts,
 			Header:      c.Header,
 			Placeholder: c.Placeholder,
-			Prefix:      c.Prefix,
+			Prefix:      prefix,
 			Secret:      secret,
 		})
 		routes = append(routes, mcp.CredentialRoute{
@@ -265,14 +306,32 @@ func run(ctx context.Context, cfg *config.Config, logger *slog.Logger) error {
 		logger.Info("agent egress firewall applied", "agent_uid", cfg.Firewall.AgentUID)
 	}
 
-	node, err := tailnet.Start(ctx, tailnet.Config{
+	var node *tailnet.Node
+	consoleHandler := console.New(console.Options{
+		Version:  version,
+		Node:     cfg.Tailscale.Hostname,
+		ProxyURL: proxyURL,
+		Routes:   routes,
+		Manager:  manager,
+		Broker:   broker,
+		Logger:   logger,
+		TailscaleStatus: func() any {
+			if node == nil {
+				return map[string]any{"enabled": false}
+			}
+			return node.PublicStatus()
+		},
+	})
+	node, err = tailnet.Start(ctx, tailnet.Config{
 		Enabled:     cfg.Tailscale.Enabled,
 		Hostname:    cfg.Tailscale.Hostname,
 		StateDir:    cfg.Tailscale.StateDir,
+		StatusFile:  tailscaleStatusFile(cfg),
 		AuthKeyFile: cfg.Tailscale.AuthKeyFile,
 		ControlURL:  cfg.Tailscale.ControlURL,
 		ListenAddr:  cfg.Tailscale.ListenAddr,
 		ProxyEgress: cfg.Tailscale.ProxyEgress,
+		Console:     consoleHandler,
 	}, func() map[string]any {
 		return map[string]any{
 			"version":          version,
@@ -309,6 +368,9 @@ func run(ctx context.Context, cfg *config.Config, logger *slog.Logger) error {
 		ProxyURL:    proxyURL,
 		Version:     version,
 		Logger:      logger,
+		TailscaleStatus: func() any {
+			return node.PublicStatus()
+		},
 	})
 	if err != nil {
 		if bot != nil {

@@ -22,6 +22,20 @@ hermets_suggested_packages:
   - py3-pip
   - rsync
   - unzip
+  - ripgrep
+  - ffmpeg
+  - xz
+  - build-base
+  - linux-headers
+  - libffi-dev
+  - openssl-dev
+  - gcompat
+  - libstdc++
+  - nodejs
+  - npm
+# uv is installed with pip in the packages role.
+# ripgrep, ffmpeg, xz and build tools are used by the Hermes installer and
+# Python/native package builds on Alpine.
 
 # Add deployment-specific tools here (for example nodejs or uv).
 hermets_extra_packages: []

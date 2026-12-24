@@ -18,6 +18,7 @@
 - `/etc/hermets-gatekeeper/config.yaml`（`0640 root:gatekeeper`、親ディレクトリ `0750 root:gatekeeper`）
 - `/etc/hermets-gatekeeper/secrets/*.token`（`0600 gatekeeper:gatekeeper`、ディレクトリ `0700`）
 - `/etc/hermets-gatekeeper/ca.key`（`0600 gatekeeper:gatekeeper`）
+- `/var/lib/hermets-gatekeeper/tailscale-status.json`（`0600 gatekeeper:gatekeeper`。未認証時の tsnet ログイン URL を含む）
 - `/opt/hermets-gatekeeper/bin/hermets-gatekeeper`（`0750 root:gatekeeper`、親ディレクトリ `0750 root:gatekeeper`）
 
 バイナリに付けた `cap_net_admin+ep` は `gatekeeper` グループのユーザーだけが実行できるため、`agent` が実行してケーパビリティを得ることはできません。`gatekeeper` はログインシェルを持たず、対話ログインできません。
@@ -34,7 +35,7 @@ nftables は `agent` の UID が発するパケットだけを対象に、ルー
 
 恒常 MCP の実トークンは `gatekeeper` 所有の `0600` ファイルに置き、プロセス起動時に読み込みます。Hermes は `Authorization: Bearer HERMETS_REPLACE_THIS` だけを送り、プロキシが上流へのリクエスト時に実トークンへ書き換えます。プロキシは Authorization の値をログへ出しません。プレースホルダーが残ったリクエストは上流へ転送せず `502` にします。
 
-MITM は `credentials` に登録したホストだけで行い、それ以外の許可ホストは TLS を検査せずトンネルします。CA 秘密鍵は `0600` で `gatekeeper` だけが読めます。CA 証明書はシステムの信頼ストアに入るため、CA 秘密鍵が漏れると `agent` を含むホスト上のクライアントが偽サーバーを信頼します。CA 鍵の保護はゲートキーパーの保護と同じ重要度になります。
+MITM は `credentials` に登録したホストだけで行い、それ以外の許可ホストは TLS を検査せずトンネルします。CA 秘密鍵は `0600` で `gatekeeper` だけが読めます。CA 証明書はシステムの信頼ストアへ追加するため、CA 秘密鍵が漏れると `agent` を含むホスト上のクライアントが偽サーバーを信頼します。CA 鍵の保護はゲートキーパーの保護と同じ重要度になります。
 
 上流の TLS 証明書検証は無効化しません。TLS バージョンは 1.2 以上に限定します。
 
@@ -47,9 +48,12 @@ MITM は `credentials` に登録したホストだけで行い、それ以外の
 - `NO_PROXY` に含めた `.ts.net` 宛ての HTTP はプロキシを通りません。tailnet 上の MCP でトークン差し替えを使う場合は、そのホストを `NO_PROXY` から外し、恒常許可と `credentials` に登録してください。
 - 保留中の承認リクエストはメモリだけにあります。再起動で消え、Hermes 側にはタイムアウトまたは接続断として見えます。
 - Discord チャンネルは承認メッセージを閲覧できる範囲を絞ってください。ボタンを押せるのは `allowed_user_ids` のユーザーだけですが、メッセージ自体にはドメインと理由が表示されます。
+- ゲートキーパーの tsnet を URL 認証にした場合、ログイン URL は状態ファイルとサービスログに出ます。どちらも `agent` から読めない権限ですが、URL を入手した人はノードを認証できます。`get_tailscale_status` MCP はログイン URL を返しません。認証完了後は URL が状態ファイルから消えます。
 - `gatekeeper` プロセスや `root` が侵害された場合、秘密トークンとネットワーク制御は奪われます。`maintainer` の SSH 鍵と Ansible Vault のパスワードも同様に重要な秘密です。
 - `bubblewrap` の例は `--share-net` を使い、nftables とプロキシの制御を維持します。`--unshare-net` にするとネットワーク名前空間が分離され、プロキシにも接続できなくなります。
 - ループバックへの通信は許可しているため、同じホストで待ち受ける別サービスがあれば `agent` から接続できます。ループバックに秘密を扱うサービスを置く場合は、別の認証を付けてください。
+- Hermes の自律更新用に、`hermets_hermes_update_allow_domains` のドメイン（GitHub、PyPI、Node.js、npm など）を恒常許可しています。この一覧はアプリケーションの供給網であり、侵害されると `agent` が悪意ある更新を取得する可能性があります。不要なドメインは削除し、可能ならコミットやバージョンを固定してください。
+- Web コンソールは tailnet 内の `:8080` で誰にでも状態を見せ、有効な許可を取り消せます。新しい許可の作成や承認はできません。コンソールの内容を限定したい場合は tailnet の ACL を使ってください。
 
 ## デプロイ時の確認項目
 

@@ -17,8 +17,9 @@ Hermes (agent, UID 2001)
 hermets-gatekeeper (gatekeeper, CAP_NET_ADMIN)
   ├─ Discord bot: 許可ユーザーだけが Approve / Deny できる
   ├─ tsnet: Tailscale ノード hermets-gatekeeper (上の tailscaled とは別ノード)
+  │    └─ auth key がなければログイン URL で認証
   ├─ nftables: agent UID の外向き通信を loopback / tailnet / 許可 DNS に限定
-  └─ state: /var/lib/hermets-gatekeeper/grants.json
+  └─ state: /var/lib/hermets-gatekeeper/grants.json、tailscale-status.json
 ```
 
 主なコンポーネントは次のとおりです。
@@ -59,10 +60,11 @@ ansible-galaxy collection install -r requirements.yml
 `vault.yml` には次の値を入れます。
 
 - Discord bot token、投稿先チャンネル ID、承認できる Discord ユーザー ID
-- `hermets-gatekeeper` の tsnet ノード用 Tailscale auth key
-- Hermes が使うホスト側 `tailscaled` の Tailscale auth key（tsnet とは別キー・別ノード）
+- Hermes が使うホスト側 `tailscaled` の Tailscale auth key
 - 恒常的に許可するドメイン `hermets_persistent_allow_domains`
 - 資格情報を差し替える MCP エンドポイント `hermets_credentials`
+
+`hermets_gatekeeper_tailscale_authkey` は省略できます。空の場合は初回起動時に tsnet ノードのログイン URL がログと `/var/lib/hermets-gatekeeper/tailscale-status.json` に出力されるので、ブラウザで開いて認証します。無人構築したい場合だけ auth key を設定してください。
 
 ### 4. プレイブックを実行する
 
@@ -79,26 +81,48 @@ ansible-playbook -i inventory/hosts.yml site.yml --ask-vault-pass
 4. CA を生成し、設定、秘密ファイル、OpenRC サービス、nftables ルールを配置して `hermets-gatekeeper` を起動する
 5. ホストの Tailscale を `hermets-agent` ノードとして接続する
 6. `agent` にプロキシ環境変数、CA 信頼、MCP 設定例、DNS 設定を入れる
+7. 公式インストーラーで Hermes Agent を `agent` ユーザーとして導入する
 
-Hermes 本体のインストールはこのリポジトリに含めません。`agent` ユーザーで Hermes を起動する前に `/etc/hermets-agent/env` を読み込ませてください。MCP 設定の例は `/etc/hermets-agent/examples/mcp-servers.example.json` に配置されます。
+ゲートキーパーの tsnet ノードを URL 認証にする場合、プレイブック後にログイン URL を確認してブラウザで開きます。
+
+```sh
+sudo jq -r '.state, .auth_url' /var/lib/hermets-gatekeeper/tailscale-status.json
+```
+
+認証が終わると state が `Running` になり、`auth_url` は消えます。`sudo hermets-gatekeeper ts-status --config /etc/hermets-gatekeeper/config.yaml` でも状態を確認できます。
+
+プレイブックは最後に公式インストーラーで Hermes Agent 本体を `agent` ユーザーとして導入します。配置先は `agent` の `~/.hermes/hermes-agent`、コマンドは `~/.local/bin/hermes` です。インストール済みの `.install_method` があれば再実行時はスキップするため、以降の更新は `agent` が `hermes update` で自律的に行えます。インストールと更新の通信はゲートキーパーのプロキシを通り、`hermets_hermes_update_allow_domains` の恒常許可ドメインを使います。
+
+既定では Chromium のダウンロードを省くため `--skip-browser` を付けます。ブラウザツールも入れる場合は `hermets_hermes_skip_browser: false` にしてください。セットアップウィザードはスキップするので、API キーやモデルは後から `sudo -u agent -H sh -lc 'hermes setup'` で設定します。
+
+Hermes を起動する前に `/etc/hermets-agent/env` を読み込ませてください。`agent` のログインシェルでは `~/.profile` から自動で読み込まれます。MCP 設定の例は `/etc/hermets-agent/examples/mcp-servers.example.json` に配置されます。
 
 ## 動作確認
 
 対象ホストで次を確認します。
 
 ```sh
-rc-service hermets-gatekeeper status
-/opt/hermets-gatekeeper/bin/hermets-gatekeeper check-config \
+sudo rc-service hermets-gatekeeper status
+sudo /opt/hermets-gatekeeper/bin/hermets-gatekeeper check-config \
+  --config /etc/hermets-gatekeeper/config.yaml
+sudo /opt/hermets-gatekeeper/bin/hermets-gatekeeper ts-status \
   --config /etc/hermets-gatekeeper/config.yaml
 tailscale status
-nft list table inet hermets
+sudo nft list table inet hermets
 ```
 
 `agent` から直接インターネットへ出られないこと、Hermes が `request_network_access` を呼ぶと Discord に承認ボタンが出ること、許可後に `HTTPS_PROXY=http://127.0.0.1:18080` 経由で対象ドメインへ接続できることを確認します。
 
+ゲートキーパーの tsnet ノードが認証済みになると、同じ `:8080` リスナーで Web コンソールを開けます。`http://hermets-gatekeeper:8080/` にアクセスすると、Tailscale 状態、承認待ち、有効な許可、恒常許可ドメイン、認証情報差し替えルートを確認できます。許可の承認は Discord だけで行い、コンソールは状態表示と有効な許可の取り消しだけを提供します。
+
+```sh
+sudo -u agent -H sh -lc 'hermes --version'
+sudo -u agent -H sh -lc 'hermes update'
+```
+
 ## パッケージ
 
-依頼されたパッケージとして `tailscale`、`samba-client`（`smbclient` を提供）、`bubblewrap`、`git`、`openssh`、`sudo`、`vim` を入れます。追加で `socat`（Unix socket MCP を stdio にブリッジするため）、`nftables`、`libcap`（`setcap`/`getcap`）、`openresolv`、`ca-certificates`、`curl`、`jq`、`bash`、`python3`、`py3-pip`、`rsync`、`unzip` も入れます。理由と追加候補は [docs/packages.md](docs/packages.md) にまとめています。
+依頼されたパッケージとして `tailscale`、`samba-client`（`smbclient` を提供）、`bubblewrap`、`git`、`openssh`、`sudo`、`vim` を入れます。追加で `socat`（Unix socket MCP を stdio にブリッジするため）、`nftables`、`libcap`（`setcap`/`getcap`）、`openresolv`、`ca-certificates`、`curl`、`jq`、`bash`、`python3`、`py3-pip`、`rsync`、`unzip`、`ripgrep`、`ffmpeg`、`xz`、`build-base`、`linux-headers`、`libffi-dev`、`openssl-dev`、`gcompat`、`libstdc++`、`nodejs`、`npm` を入れ、Python を使うため `uv` も pip で導入します。理由と追加候補は [docs/packages.md](docs/packages.md) にまとめています。
 
 ## セキュリティ上の前提
 
@@ -106,7 +130,9 @@ nft list table inet hermets
 - Discord の承認は `hermets_discord_allowed_user_ids` に登録したユーザーだけが実行できます。承認は既定で短時間の期限付きになり、恒久承認は既定で無効です。
 - 恒常的に使う MCP は `hermets_persistent_allow_domains` と `hermets_credentials` に明示的に登録します。実際のトークンは `/etc/hermets-gatekeeper/secrets/` の `gatekeeper` 所有 `0600` ファイルにあり、`agent` から読めません。
 - `hermets-gatekeeper` バイナリは `root:gatekeeper` の `0750` で、`CAP_NET_ADMIN` を付与します。`agent` は実行できません。
-- Hermes が使う `tailscaled` と、`hermets-gatekeeper` に埋め込んだ tsnet は別ノードです。
+- Hermes が使う `tailscaled` と、`hermets-gatekeeper` に埋め込んだ tsnet は別ノードです。tsnet のログイン URL は `0600 gatekeeper:gatekeeper` の状態ファイルとサービスログだけに出力し、`agent` 向け MCP には返しません。
+- Hermes の自律更新のため、`hermets_hermes_update_allow_domains` のドメイン（GitHub、PyPI、Node.js、npm など）をプロキシ経由で恒常許可します。不要ならリストを空にしてください。
+- Web コンソールは tailnet 内の `:8080` だけで待ち受けます。tailnet の誰でも状態を閲覧し、有効な許可を取り消せます。tailnet の ACL で閲覧者を絞ってください。
 - DNS 解決は許可した DNS サーバーへのクエリを許します。DNS トンネリングまで防ぐものではありません。詳細と制約は [docs/security.md](docs/security.md) を読んでください。
 
 ## ドキュメント

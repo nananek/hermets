@@ -16,6 +16,7 @@ tailscale:
   enabled: true
   hostname: hermets-gatekeeper
   state_dir: /var/lib/hermets-gatekeeper/tsnet
+  status_file: /var/lib/hermets-gatekeeper/tailscale-status.json
   auth_key_file: /etc/hermets-gatekeeper/tailscale-authkey
   control_url: ""
   listen_addr: ":8080"

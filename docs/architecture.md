@@ -58,6 +58,7 @@ Unix ドメインソケットは改行区切りの JSON-RPC 2.0（MCP の stdio 
 - `list_network_access`: 現在有効な許可と恒常許可リストを返す
 - `revoke_network_access`: 許可 ID を指定して取り消す
 - `list_credential_routes`: 認証情報差し替え対象のホストとプレースホルダーを返す（秘密は返さない）
+- `get_tailscale_status`: 埋め込み tsnet ノードの状態、ホスト名、Tailscale IP を返す。ログイン URL は返さない
 
 Hermes が Unix socket を直接扱えない場合は、`socat UNIX-CONNECT:/run/hermets-gatekeeper/mcp.sock STDIO` を MCP コマンドとして設定します。設定例は `/etc/hermets-agent/examples/mcp-servers.example.json` にあります。
 
@@ -72,13 +73,32 @@ Hermes が Unix socket を直接扱えない場合は、`socat UNIX-CONNECT:/run
 Tailscale は2つの独立したノードとして動きます。
 
 - `hermets-agent`: ホストの `tailscaled` が担当する Hermes 用ノード。`hermets_agent_tailscale_authkey` で接続する
-- `hermets-gatekeeper`: `hermets-gatekeeper` に埋め込んだ `tsnet.Server` が担当するノード。`hermets_gatekeeper_tailscale_authkey` で接続し、状態を `/var/lib/hermets-gatekeeper/tsnet` に保存する
+- `hermets-gatekeeper`: `hermets-gatekeeper` に埋め込んだ `tsnet.Server` が担当するノード。状態を `/var/lib/hermets-gatekeeper/tsnet` に保存する
 
-`tsnet` ノードは tailnet 内向けに `:8080` で `/healthz` と `/status` を公開します。`/status` はバージョン、有効な許可の数、保留中の承認数を返します。`tailscale.proxy_egress: true` にすると、プロキシの上流接続を `tsnet` ノードの `Dial` 経由にします。既定はホストの通常ネットワークです。
+`hermets-gatekeeper` ノードは auth key が設定されていればそれで接続します。auth key ファイルがない場合は URL 認証へ切り替わります。`tsnet` の `BrowseToURL` を監視し、ログイン URL をサービスログと `/var/lib/hermets-gatekeeper/tailscale-status.json`（`0600`）へ書き、認証後の状態と Tailscale IP も同じファイルへ更新します。ログイン URL は `agent` 向け MCP には返しません。
+
+状態は root または `gatekeeper` として `hermets-gatekeeper ts-status --config /etc/hermets-gatekeeper/config.yaml` を実行して確認できます。`tsnet` ノードは認証後に tailnet 内向けの `:8080` で `/healthz`、`/status`、Web コンソールを公開します。`/status` はバージョン、有効な許可の数、保留中の承認数、tsnet の公開状態を返します。`tailscale.proxy_egress: true` にすると、プロキシの上流接続を `tsnet` ノードの `Dial` 経由にします。既定はホストの通常ネットワークです。
+
+## Web コンソール
+
+同じ `:8080` リスナーの `/` で、ビルドを埋め込んだ単一 HTML の Web コンソールを配信します。外部 CSS や JavaScript は読み込みません。表示するのはバージョン、tsnet の状態、承認待ち、有効な許可、恒常許可ドメイン、認証情報差し替えルート、プロキシ URL です。
+
+- `GET /` はコンソール画面を返す
+- `GET /api/status` は画面と同じスナップショットを JSON で返す
+- `POST /api/grants/revoke` は `grant_id` を指定して有効な許可を取り消す
+
+承認・拒否は Discord ボタンだけで行い、コンソールからはできないようにしています。ログイン URL と秘密トークンはコンソールにも `/api/status` にも出しません。コンソールは tailnet 内からのみ到達できるため、閲覧や取り消しを絞る場合は tailnet の ACL を使います。`agent` から見える MCP の状態と大きな差はありません。
+
+## Hermes の配置
+
+`hermets_hermes` ロールが公式インストーラーを `agent` ユーザーとして実行し、コードを `~/.hermes/hermes-agent`、起動コマンドを `~/.local/bin/hermes`、データを `~/.hermes` に置きます。すべて `agent` 所有なので、`hermes update` による自己更新が sudo なしで動きます。プレイブックは `.install_method` が存在する場合はインストールをスキップし、更新を Hermes 自身に任せます。
+
+インストールと自己更新の通信は `HTTP_PROXY` / `HTTPS_PROXY` でゲートキーパープロキシを通します。そのため `hermets_hermes_update_allow_domains` のドメイン（GitHub、PyPI、Node.js、npm、uv 配布元など）を `policy.persistent_allow_domains` に自動で含めます。
 
 ## 状態ファイル
 
 - `/var/lib/hermets-gatekeeper/grants.json`: 有効な許可を JSON で保存する。`0600`、`gatekeeper:gatekeeper`
+- `/var/lib/hermets-gatekeeper/tailscale-status.json`: tsnet の状態、Tailscale IP、未認証時のログイン URL。`0600`
 - `/var/lib/hermets-gatekeeper/tsnet/`: `tsnet` のノード状態
 - `/etc/hermets-gatekeeper/ca.crt` と `ca.key`: MITM 用 CA。秘密鍵は `0600`
 - `/etc/hermets-gatekeeper/secrets/<name>.token`: 差し替え対象の秘密トークン。`0600`

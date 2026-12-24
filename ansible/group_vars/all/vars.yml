@@ -40,3 +40,22 @@ hermets_tailscale_cidrs:
   - 100.64.0.0/10
   - fd7a:115c:a1e0::/48
 hermets_gatekeeper_log_level: info
+
+# Persistent domains required for installing and self-updating Hermes as agent.
+# Requests still go through the gatekeeper proxy; remove entries to require
+# Discord approval for them instead.
+hermets_hermes_update_allow_domains:
+  - github.com
+  - "*.github.com"
+  - "*.githubusercontent.com"
+  - astral.sh
+  - "*.astral.sh"
+  - pypi.org
+  - files.pythonhosted.org
+  - nodejs.org
+  - "*.nodejs.org"
+  - registry.npmjs.org
+  - hermes-agent.nousresearch.com
+  - playwright.azureedge.net
+  - cdn.playwright.dev
+  - playwright.download.prss.microsoft.com

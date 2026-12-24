@@ -75,9 +75,6 @@ func NewServer(cfg Config, manager *auth.Manager, ca *CA, logger *slog.Logger) (
 		if c.Placeholder == "" {
 			c.Placeholder = auth.DefaultPlaceholder
 		}
-		if c.Prefix == "" {
-			c.Prefix = "Bearer "
-		}
 		if c.Secret == "" {
 			return nil, fmt.Errorf("credential %s has an empty secret", c.Name)
 		}
