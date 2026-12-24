@@ -11,6 +11,8 @@
     state: present
     executable: pip3
     extra_args: --break-system-packages
+  environment:
+    PIP_CERT: /etc/ssl/certs/ca-certificates.crt
 
 - name: Verify required commands are available
   ansible.builtin.command: "{{ item }}"

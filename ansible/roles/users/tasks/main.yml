@@ -26,7 +26,8 @@
     append: true
     shell: /bin/ash
     create_home: true
-    password: "!"
+    password: "*"
+    password_lock: false
     update_password: always
     state: present
 
@@ -42,7 +43,8 @@
     home: "/home/{{ hermets_agent_user }}"
     shell: /bin/ash
     create_home: true
-    password: "!"
+    password: "*"
+    password_lock: false
     update_password: always
     state: present
 
@@ -58,7 +60,8 @@
     home: "{{ hermets_gatekeeper_home }}"
     shell: /sbin/nologin
     create_home: false
-    password: "!"
+    password: "*"
+    password_lock: false
     update_password: always
     state: present
 

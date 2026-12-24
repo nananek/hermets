@@ -8,7 +8,7 @@
       separate Tailscale node from the embedded tsnet node in hermets-gatekeeper.
     quiet: true
 
-- name: Enable and start tailscaled
+- name: Enable and start Tailscale service
   ansible.builtin.service:
     name: "{{ hermets_tailscaled_service }}"
     enabled: true

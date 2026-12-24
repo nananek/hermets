@@ -70,11 +70,11 @@
 
 ## Hermes 本体を agent ユーザーとして導入する
 
-採用: 公式インストーラーを Ansible から `agent` ユーザーとして実行し、コードを `~/.hermes/hermes-agent`、コマンドを `~/.local/bin/hermes`、データを `~/.hermes` に置きます。`.install_method` が存在すればプレイブックの再実行ではスキップし、更新は `hermes update` に任せます。インストールと更新の通信はゲートキーパーのプロキシを通し、`hermets_hermes_update_allow_domains` のドメインを恒常許可します。
+採用: 公式インストーラーを Ansible から `agent` ユーザーとして実行し、コードを `~/.hermes/hermes-agent`、コマンドを `~/.local/bin/hermes`、データを `~/.hermes` に置きます。`.hermes-bootstrap-complete` が存在すればプレイブックの再実行ではスキップし、更新は `hermes update` に任せます。インストールと更新の通信はゲートキーパーのプロキシを通し、`hermets_hermes_update_allow_domains` のドメインを恒常許可します。
 
 理由: すべて `agent` 所有にすることで、Hermes 自身が sudo なしで自己更新できます。root でインストールすると FHS 配置になって書き込み権限が root に残り、自律更新の要件に合いません。公式インストーラーは git チェックアウトと `uv` の仮想環境を作るため、`hermes update` の想定レイアウトとも一致します。
 
-却下した案: `uv tool install hermes-agent` で PyPI の wheel を入れる方法。配置は軽くなりますが、公式インストーラーが作る git レイアウトや検出されるインストール方式（`.install_method`）とずれる可能性があります。
+却下した案: `uv tool install hermes-agent` で PyPI の wheel を入れる方法。配置は軽くなりますが、公式インストーラーが作る git レイアウトや検出されるインストール方式とずれる可能性があります。
 
 ## Web コンソールは tailnet の既存リスナーに載せる
 

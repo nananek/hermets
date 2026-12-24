@@ -91,7 +91,7 @@ sudo jq -r '.state, .auth_url' /var/lib/hermets-gatekeeper/tailscale-status.json
 
 認証が終わると state が `Running` になり、`auth_url` は消えます。`sudo hermets-gatekeeper ts-status --config /etc/hermets-gatekeeper/config.yaml` でも状態を確認できます。
 
-プレイブックは最後に公式インストーラーで Hermes Agent 本体を `agent` ユーザーとして導入します。配置先は `agent` の `~/.hermes/hermes-agent`、コマンドは `~/.local/bin/hermes` です。インストール済みの `.install_method` があれば再実行時はスキップするため、以降の更新は `agent` が `hermes update` で自律的に行えます。インストールと更新の通信はゲートキーパーのプロキシを通り、`hermets_hermes_update_allow_domains` の恒常許可ドメインを使います。
+プレイブックは最後に公式インストーラーで Hermes Agent 本体を `agent` ユーザーとして導入します。配置先は `agent` の `~/.hermes/hermes-agent`、コマンドは `~/.local/bin/hermes` です。インストール完了マーカー `.hermes-bootstrap-complete` があれば再実行時はスキップするため、以降の更新は `agent` が `hermes update` で自律的に行えます。インストールと更新の通信はゲートキーパーのプロキシを通り、`hermets_hermes_update_allow_domains` の恒常許可ドメインを使います。
 
 既定では Chromium のダウンロードを省くため `--skip-browser` を付けます。ブラウザツールも入れる場合は `hermets_hermes_skip_browser: false` にしてください。セットアップウィザードはスキップするので、API キーやモデルは後から `sudo -u agent -H sh -lc 'hermes setup'` で設定します。
 

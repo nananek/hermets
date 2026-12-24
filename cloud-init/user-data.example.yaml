@@ -7,7 +7,10 @@ users:
   - name: maintainer
     gecos: Hermets Ansible maintainer
     shell: /bin/ash
-    lock_passwd: true
+    # Alpine sshd rejects accounts whose password field starts with "!".
+    # "*" disables password login while keeping SSH public-key login usable.
+    lock_passwd: false
+    passwd: "*"
     groups:
       - wheel
     sudo: ALL=(ALL) NOPASSWD:ALL
