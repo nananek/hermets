@@ -118,10 +118,48 @@
     - { key: enabled, value: "{{ 'true' if (hermets_hermes_webapp_enabled | bool) else 'false' }}" }
     - { key: host, value: "{{ hermets_hermes_webapp_host }}" }
     - { key: port, value: "{{ hermets_hermes_webapp_port | string }}" }
+    - { key: public_url, value: "{{ hermets_hermes_webapp_public_url | default('') }}" }
   when: >-
     (hermets_hermes_webapp_current.stdout | from_json)[item.key]
     | string
     | lower != (item.value | string | lower)
+  notify: restart hermes-gateway
+
+- name: Check Hermes Webapp bundle
+  ansible.builtin.stat:
+    path: "{{ hermets_hermes_install_dir }}/apps/desktop/dist-webapp/index.html"
+  register: hermets_hermes_webapp_bundle
+
+- name: Build Hermes Webapp bundle
+  ansible.builtin.command:
+    argv:
+      - "{{ hermets_hermes_launcher }}"
+      - webapp
+      - --build-only
+  become: true
+  become_user: "{{ hermets_hermes_user }}"
+  environment:
+    HOME: "/home/{{ hermets_hermes_user }}"
+    USER: "{{ hermets_hermes_user }}"
+    HERMES_HOME: "{{ hermets_hermes_home }}"
+    PATH: "/home/{{ hermets_hermes_user }}/.local/bin:{{ hermets_hermes_home }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    HTTP_PROXY: "http://{{ hermets_proxy_listen }}"
+    HTTPS_PROXY: "http://{{ hermets_proxy_listen }}"
+    http_proxy: "http://{{ hermets_proxy_listen }}"
+    https_proxy: "http://{{ hermets_proxy_listen }}"
+    ALL_PROXY: "http://{{ hermets_proxy_listen }}"
+    all_proxy: "http://{{ hermets_proxy_listen }}"
+    NO_PROXY: "localhost,127.0.0.1,::1,.ts.net"
+    no_proxy: "localhost,127.0.0.1,::1,.ts.net"
+    SSL_CERT_FILE: "{{ hermets_ca_bundle_path }}"
+    REQUESTS_CA_BUNDLE: "{{ hermets_ca_bundle_path }}"
+    CURL_CA_BUNDLE: "{{ hermets_ca_bundle_path }}"
+    NODE_EXTRA_CA_CERTS: "{{ hermets_gatekeeper_ca_public_cert }}"
+    GIT_TERMINAL_PROMPT: "0"
+    UV_NO_CONFIG: "1"
+  when:
+    - hermets_hermes_webapp_enabled | bool
+    - not hermets_hermes_webapp_bundle.stat.exists
   notify: restart hermes-gateway
 
 - name: Install Hermes gateway launcher

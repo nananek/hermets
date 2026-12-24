@@ -15,6 +15,7 @@ hermets_hermes_extra_install_args: []
 hermets_hermes_webapp_enabled: true
 hermets_hermes_webapp_host: 127.0.0.1
 hermets_hermes_webapp_port: 9120
+hermets_hermes_webapp_public_url: ""
 hermets_hermes_gateway_service_enabled: true
 hermets_hermes_gateway_service_name: hermes-gateway
 hermets_hermes_gateway_wrapper: /usr/local/bin/hermes-gateway

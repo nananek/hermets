@@ -98,7 +98,7 @@ sudo jq -r '.state, .auth_url' /var/lib/hermets-gatekeeper/tailscale-status.json
 
 プレイブックは最後に公式インストーラーで Hermes Agent 本体を `agent` ユーザーとして導入します。配置先は `agent` の `~/.hermes/hermes-agent`、コマンドは `~/.local/bin/hermes` です。インストール完了マーカー `.hermes-bootstrap-complete` があれば再実行時はスキップするため、以降の更新は `agent` が `hermes update` で自律的に行えます。インストールと更新の通信はゲートキーパーのプロキシを通り、`hermets_hermes_update_allow_domains` の恒常許可ドメインを使います。
 
-Hermes 本体は OpenRC サービス `hermes-gateway` として登録し、自動起動するようにしています。`agent` ユーザーで `/etc/hermets-agent/env` を読み込んで `hermes gateway run --external-supervisor` を `supervise-daemon` 配下で動かします。状態確認は `sudo rc-service hermes-gateway status`、ログは `/var/log/hermes-gateway/current.log` です。Hermes Webapp も既定で有効化し、`127.0.0.1:9120` で待ち受けます (`hermets_hermes_webapp_enabled` / `hermets_hermes_webapp_host` / `hermets_hermes_webapp_port`)。
+Hermes 本体は OpenRC サービス `hermes-gateway` として登録し、自動起動するようにしています。`agent` ユーザーで `/etc/hermets-agent/env` を読み込んで `hermes gateway run --external-supervisor` を `supervise-daemon` 配下で動かします。状態確認は `sudo rc-service hermes-gateway status`、ログは `/var/log/hermes-gateway/current.log` です。Hermes Webapp も既定で有効化し、`127.0.0.1:9120` で待ち受けます (`hermets_hermes_webapp_enabled` / `hermets_hermes_webapp_host` / `hermets_hermes_webapp_port`)。リバースプロキシや Tailscale 経由で `https://hermes.<tailnet>.ts.net` のような Host で見る場合は `hermets_hermes_webapp_public_url` にその URL を設定してください。初回は Webapp bundle を自動ビルドします。
 
 既定では Chromium のダウンロードを省くため `--skip-browser` を付けます。ブラウザツールも入れる場合は `hermets_hermes_skip_browser: false` にしてください。セットアップウィザードはスキップするので、API キーやモデルは後から `sudo -u agent -H sh -lc 'hermes setup'` で設定します。
 
