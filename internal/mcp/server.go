@@ -298,7 +298,7 @@ func (s *Server) buildTools() []toolDefinition {
 	return []toolDefinition{
 		{
 			Name:        "request_network_access",
-			Description: "Request Discord approval for outbound access to the given domains. Waits for an approver and registers a time-limited grant on approval.",
+			Description: "Request Discord approval for outbound access to the given domains. Waits for an approver and registers a time-limited or persistent grant on approval. Returns status approved, denied, or question. If status is question, read the question, update reason (and domains if needed), and call request_network_access again.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -429,10 +429,21 @@ func (s *Server) toolRequestNetwork(ctx context.Context, sessionID string, raw j
 	if err != nil {
 		return errorTool(fmt.Sprintf("approval request failed: %v", err))
 	}
+	status := "denied"
+	if dec.Approved {
+		status = "approved"
+	} else if dec.Question != "" {
+		status = "question"
+	}
 	result := map[string]any{
 		"request_id": dec.RequestID,
 		"approved":   dec.Approved,
+		"status":     status,
 		"domains":    dec.Request.Domains,
+	}
+	if dec.Question != "" {
+		result["question"] = dec.Question
+		result["approver_id"] = dec.ApproverID
 	}
 	if dec.Approved {
 		grant := auth.Grant{

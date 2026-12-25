@@ -147,3 +147,140 @@ func TestBrokerRejectsInvalid(t *testing.T) {
 		}
 	}
 }
+
+func waitPublished(t *testing.T, n *fakeNotifier) Request {
+	t.Helper()
+	for i := 0; i < 200; i++ {
+		n.mu.Lock()
+		if len(n.requests) > 0 {
+			req := n.requests[len(n.requests)-1]
+			n.mu.Unlock()
+			return req
+		}
+		n.mu.Unlock()
+		time.Sleep(2 * time.Millisecond)
+	}
+	t.Fatal("request was not published")
+	return Request{}
+}
+
+func TestBrokerQuestion(t *testing.T) {
+	now := time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC)
+	n := &fakeNotifier{}
+	b := newTestBroker(t, n)
+	b.now = func() time.Time { return now }
+
+	done := make(chan Decision, 1)
+	errCh := make(chan error, 1)
+	go func() {
+		dec, err := b.Request(context.Background(), Request{
+			Domains: []string{"api.example.com"},
+			Reason:  "initial reason",
+		})
+		if err != nil {
+			errCh <- err
+			return
+		}
+		done <- dec
+	}()
+
+	req := waitPublished(t, n)
+	if _, err := b.Question(req.ID, "intruder", "why?"); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("unauthorized question error = %v", err)
+	}
+	if _, err := b.Question(req.ID, "user-1", "  "); !errors.Is(err, ErrInvalidRequest) {
+		t.Fatalf("empty question error = %v", err)
+	}
+	dec, err := b.Question(req.ID, "user-1", "  Which endpoint?  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dec.Approved || dec.Question != "Which endpoint?" || dec.ApproverID != "user-1" {
+		t.Fatalf("unexpected question decision: %+v", dec)
+	}
+	select {
+	case err := <-errCh:
+		t.Fatal(err)
+	case got := <-done:
+		if got.Approved || got.Question != "Which endpoint?" {
+			t.Fatalf("unexpected response decision: %+v", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Request did not return after question")
+	}
+	if b.PendingCount() != 0 {
+		t.Fatalf("pending request leaked: %d", b.PendingCount())
+	}
+	if _, err := b.Question(req.ID, "user-1", "again"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("duplicate question error = %v", err)
+	}
+	if _, err := b.Decide(req.ID, "user-1", true, false); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("decide after question error = %v", err)
+	}
+}
+
+func TestBrokerPersistentDecisionIndependentOfRequestFlag(t *testing.T) {
+	n := &fakeNotifier{}
+	b := newTestBroker(t, n)
+	b.allowPersistent = true
+
+	done := make(chan Decision, 1)
+	go func() {
+		dec, _ := b.Request(context.Background(), Request{
+			Domains: []string{"api.example.com"},
+			Reason:  "no persistent flag",
+		})
+		done <- dec
+	}()
+	req := waitPublished(t, n)
+	if req.Persistent {
+		t.Fatal("request should not have persistent flag")
+	}
+	dec, err := b.Decide(req.ID, "user-1", true, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !dec.Approved || !dec.Persistent || dec.TTL != 0 {
+		t.Fatalf("unexpected persistent decision: %+v", dec)
+	}
+	select {
+	case got := <-done:
+		if !got.Approved || !got.Persistent {
+			t.Fatalf("unexpected response decision: %+v", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Request did not return")
+	}
+}
+
+func TestBrokerPersistentDisabledKeepsRequestPending(t *testing.T) {
+	n := &fakeNotifier{}
+	b := newTestBroker(t, n)
+
+	done := make(chan Decision, 1)
+	go func() {
+		dec, _ := b.Request(context.Background(), Request{
+			Domains: []string{"api.example.com"},
+			Reason:  "normal request",
+		})
+		done <- dec
+	}()
+	req := waitPublished(t, n)
+	if _, err := b.Decide(req.ID, "user-1", true, true); !errors.Is(err, ErrPersistentDisabled) {
+		t.Fatalf("persistent error = %v", err)
+	}
+	if b.PendingCount() != 1 {
+		t.Fatalf("request should remain pending, got %d", b.PendingCount())
+	}
+	if _, err := b.Decide(req.ID, "user-1", true, false); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-done:
+		if !got.Approved || got.Persistent {
+			t.Fatalf("unexpected response decision: %+v", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Request did not return")
+	}
+}

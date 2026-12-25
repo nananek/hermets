@@ -15,7 +15,7 @@ Hermes (agent, UID 2001)
   └─ tailscaled (Tailscale ノード hermets-agent)
 
 hermets-gatekeeper (gatekeeper, CAP_NET_ADMIN)
-  ├─ Discord bot: 許可ユーザーだけが Approve / Deny できる
+  ├─ Discord bot: 許可ユーザーだけが許可・恒久許可・拒否・質問 (リテイク) を選べる
   ├─ tsnet: Tailscale ノード hermets-gatekeeper (上の tailscaled とは別ノード)
   │    └─ auth key がなければログイン URL で認証
   ├─ nftables: agent UID の外向き通信を loopback / tailnet / 許可 DNS に限定
@@ -139,7 +139,7 @@ sudo -u agent -H sh -lc 'git config --global --get gpg.program'
 ## セキュリティ上の前提
 
 - `agent` はループバック、Tailscale の CGNAT 範囲、許可した DNS サーバー以外へ直接接続できません。
-- Discord の承認は `hermets_discord_allowed_user_ids` に登録したユーザーだけが実行できます。承認は既定で短時間の期限付きになり、恒久承認は既定で無効です。
+- Discord の承認は `hermets_discord_allowed_user_ids` に登録したユーザーだけが実行できます。承認は既定で短時間の期限付きになり、恒久承認は既定で無効です。承認者は申請側の `persistent` 指定にかかわらず恒久許可を選べ、判断を保留して質問を返すこともできます。
 - 恒常的に使う MCP は `hermets_persistent_allow_domains` と `hermets_credentials` に明示的に登録します。実際のトークンは `/etc/hermets-gatekeeper/secrets/` の `gatekeeper` 所有 `0600` ファイルにあり、`agent` から読めません。
 - `hermets-gatekeeper` バイナリは `root:gatekeeper` の `0750` で、`CAP_NET_ADMIN` を付与します。`agent` は実行できません。
 - Hermes が使う `tailscaled` と、`hermets-gatekeeper` に埋め込んだ tsnet は別ノードです。tsnet のログイン URL は `0600 gatekeeper:gatekeeper` の状態ファイルとサービスログだけに出力し、`agent` 向け MCP には返しません。

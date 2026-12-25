@@ -52,9 +52,9 @@ OpenRC の `start_pre` が root で同じルールファイルを適用し、デ
 
 Unix ドメインソケットは改行区切りの JSON-RPC 2.0（MCP の stdio トランスポートと同じフレーミング）を受け付けます。接続時に `SO_PEERCRED` で相手の UID を確認し、`server.allowed_uids` に含まれない接続を閉じます。
 
-提供するツールは次の4つです。
+提供するツールは次の5つです。
 
-- `request_network_access`: ドメイン、理由、任意の TTL と永続フラグを Discord 承認へ回す
+- `request_network_access`: ドメイン、理由、任意の TTL と永続フラグを Discord 承認へ回し、`approved` / `denied` / `question` の結果を返す。質問の場合は `question` を読んで再申請する
 - `list_network_access`: 現在有効な許可と恒常許可リストを返す
 - `revoke_network_access`: 許可 ID を指定して取り消す
 - `list_credential_routes`: 認証情報差し替え対象のホストとプレースホルダーを返す（秘密は返さない）
