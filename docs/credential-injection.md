@@ -84,7 +84,7 @@ Hermes を起動するサービスやシェルで `/etc/hermets-agent/env` を�
 
 ## Hermes 側の MCP 設定
 
-Ansible は Vault の `hermets_mcp_servers` から `~/.hermes/config.yaml` の `mcp_servers` を生成します。ゲートキーパーの stdio サーバーと、ヘッダー差し替えを使う HTTP サーバーの組み合わせは次のようになります。
+Ansible は初回ブートストラップ時に Vault の `hermets_mcp_servers` から `~/.hermes/config.yaml` の `mcp_servers` を生成します。2 回目以降は Hermes 側の設定を変更しません。ゲートキーパーの stdio サーバーと、ヘッダー差し替えを使う HTTP サーバーの組み合わせは次のようになります。
 
 ```yaml
 hermets_mcp_servers:

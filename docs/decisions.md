@@ -24,11 +24,11 @@
 
 ## 承認者は恒久許可を明示確認つきで選べ、質問を返せる
 
-採用: Discord の承認メッセージには常に「Approve」「Approve persistently」「Ask question」「Deny」を並べます。「Approve persistently」は確認モーダルを開き、`PERSIST` と入力したときだけ確定します。恒久許可を実際に発行するかは `discord.allow_persistent_approval` でも制限します。申請が `persistent: true` を要求していない場合、確認なしの恒久許可はサーバ側でも拒否し、確認モーダルを通った決定だけを受け付けます。質問はモーダルで入力し、保留中の申請を許可・拒否ではなく `status: "question"` と `question` で申請側へ返します。Hermes は質問を読んで理由を直し、新しい申請として再提出します。
+採用: Discord の承認メッセージには常に「Approve」「Approve persistently」「Ask question」「Deny」を並べます。「Approve persistently」は確認モーダルを開き、`PERSIST` と入力したときだけ確定します。恒久許可にするかどうかは承認者が決め、Hermes 側の申請には恒久フラグを持たせません。確認なしの恒久許可はサーバ側でも拒否し、確認モーダルを通った決定だけを受け付けます。質問はモーダルで入力し、保留中の申請を許可・拒否ではなく `status: "question"` と `question` で申請側へ返します。Hermes は質問を読んで理由を直し、新しい申請として再提出します。
 
-理由: 承認者が申請側のフラグを先読みしなくても恒久許可を選べるようにしつつ、誤クリックや申請範囲を超えた期限なし許可の発行を防ぐためです。許可・拒否のどちらでもない確認事項は質問として会話に返せます。質問で申請を閉じるので、同じ申請に対する承認との競合や二重処理を避けられます。質問だけでは許可を登録しないため、既存の認可境界は変わりません。
+理由: 恒久許可は承認者の権限であり、エージェント側の指定や事前のポリシー設定で決まるべきではないためです。誤クリックによる期限なし許可の発行は確認モーダルと `PERSIST` の入力で防ぎます。許可・拒否のどちらでもない確認事項は質問として会話に返せます。質問で申請を閉じるので、同じ申請に対する承認との競合や二重処理を避けられます。質問だけでは許可を登録しないため、既存の認可境界は変わりません。
 
-却下した案: 申請に `persistent: true` がない場合は恒久許可ボタン自体を隠す方法。承認者が恒久許可を選べる導線を残しつつ、確認モーダルとサーバ側の確認済み決定で誤操作を防ぐ方を採りました。
+却下した案: 申請に `persistent: true` を付けた場合だけ恒久許可を出せるようにする方法や、設定 `allow_persistent_approval` で恒久許可自体を無効化する方法。どちらも、恒久許可を選ぶ承認者の明示的な決定をエージェント側の指定や設定で上書きしてしまいます。
 
 却下した案: 質問を Discord のスレッド返信だけで行い、申請を開いたまま待つ方法。Hermes の MCP 呼び出しが質問を読めず、再申請の導線になりません。
 
@@ -80,7 +80,7 @@
 
 ## Hermes 本体を agent ユーザーとして導入する
 
-採用: 公式インストーラーを Ansible から `agent` ユーザーとして実行し、コードを `~/.hermes/hermes-agent`、コマンドを `~/.local/bin/hermes`、データを `~/.hermes` に置きます。`.hermes-bootstrap-complete` が存在すればプレイブックの再実行ではスキップし、更新は `hermes update` に任せます。インストールと更新の通信はゲートキーパーのプロキシを通し、`hermets_hermes_update_allow_domains` のドメインを恒常許可します。
+採用: 公式インストーラーを Ansible から `agent` ユーザーとして実行し、コードを `~/.hermes/hermes-agent`、コマンドを `~/.local/bin/hermes`、データを `~/.hermes` に置きます。`.hermes-bootstrap-complete` が存在すればプレイブックの再実行ではスキップし、更新は `hermes update` に任せます。Webapp 設定と MCP 設定も初回ブートストラップ時だけ書き込み、2 回目以降は `~/.hermes` 配下を変更しません。インストールと更新の通信はゲートキーパーのプロキシを通し、`hermets_hermes_update_allow_domains` のドメインを恒常許可します。
 
 理由: すべて `agent` 所有にすることで、Hermes 自身が sudo なしで自己更新できます。root でインストールすると FHS 配置になって書き込み権限が root に残り、自律更新の要件に合いません。公式インストーラーは git チェックアウトと `uv` の仮想環境を作るため、`hermes update` の想定レイアウトとも一致します。
 
@@ -94,13 +94,13 @@
 
 却下した案: hermets ホストに remote-gpg-agent サーバも同居させる方法。upstream は Tailscale サイドカー付きの別ホスト配備を前提にしており、Alpine の OpenRC と Docker Compose の管理が重なります。
 
-## Hermes の MCP 設定は Vault から生成する
+## Hermes の MCP 設定は初回だけ Vault から生成する
 
-採用: Vault の `hermets_mcp_servers` を Hermes の `mcp_servers` に反映し、HTTP サーバーの `credential` からゲートキーパーの恒常許可とヘッダー差し替えを生成します。更新は `hermes config set` を使い、ほかの Hermes 設定キーを保ちます。
+採用: Vault の `hermets_mcp_servers` を初回ブートストラップ時に Hermes の `mcp_servers` へ反映し、HTTP サーバーの `credential` からゲートキーパーの恒常許可とヘッダー差し替えを生成します。2 回目以降は `~/.hermes/config.yaml` を変更せず、エージェントが Hermes から追加した MCP 登録を残します。ゲートキーパー側の恒常許可と認証情報ルートは毎回更新します。
 
-理由: MCP サーバーの追加・削除を Vault とプレイブックだけで再現でき、実トークンを Hermes の設定ファイルへ置かずに済むためです。ゲートキーパーは Hermes の stdio サーバーとして既定で設定します。
+理由: MCP サーバーの追加・削除を Vault とプレイブックだけで再現でき、実トークンを Hermes の設定ファイルへ置かずに済むためです。ゲートキーパーは Hermes の stdio サーバーとして既定で設定します。初回以後の Hermes 設定はエージェントの自己管理に任せ、再実行で上書きしないためです。
 
-却下した案: サンプル JSON を手で `~/.hermes/config.yaml` に転記する方法。MCP のドメイン許可と差し替えルートが Hermes 設定と二重管理になり、更新漏れが起きます。
+却下した案: 再実行のたびに `hermes config set mcp_servers` で全件を置き換える方法。エージェントが追加した MCP 登録や Webapp の Host 設定が吹き飛びます。サンプル JSON を手で `~/.hermes/config.yaml` に転記する方法は、MCP のドメイン許可と差し替えルートが Hermes 設定と二重管理になり、更新漏れが起きます。
 
 ## Web コンソールは tailnet の既存リスナーに載せる
 

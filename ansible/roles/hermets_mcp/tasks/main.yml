@@ -3,6 +3,10 @@
   ansible.builtin.meta: end_role
   when: not (hermets_mcp_enabled | bool)
 
+- name: Skip Hermes MCP configuration after initial bootstrap
+  ansible.builtin.meta: end_role
+  when: not (hermets_hermes_bootstrapped_this_run | default(false) | bool)
+
 - name: Check Hermes launcher before MCP configuration
   ansible.builtin.stat:
     path: "{{ hermets_mcp_hermes_launcher }}"

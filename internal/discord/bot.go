@@ -427,9 +427,6 @@ func findTextInput(components []discordgo.MessageComponent, customID string) (st
 
 func requestEmbed(req auth.Request) *discordgo.MessageEmbed {
 	ttl := req.TTL.String()
-	if req.Persistent {
-		ttl += " (persistent requested)"
-	}
 	return &discordgo.MessageEmbed{
 		Title:       "Hermes network access request",
 		Description: truncate(req.Reason, 1800),

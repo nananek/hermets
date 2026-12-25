@@ -357,11 +357,10 @@ func TestToolRequestNetworkCanBeApprovedPersistently(t *testing.T) {
 		t.Fatal(err)
 	}
 	broker, err := auth.NewBroker(auth.BrokerConfig{
-		ApproverIDs:     []string{"approver-1"},
-		RequestTimeout:  2 * time.Second,
-		DefaultTTL:      time.Minute,
-		MaxTTL:          time.Hour,
-		AllowPersistent: true,
+		ApproverIDs:    []string{"approver-1"},
+		RequestTimeout: 2 * time.Second,
+		DefaultTTL:     time.Minute,
+		MaxTTL:         time.Hour,
 	}, notifier)
 	if err != nil {
 		t.Fatal(err)
@@ -384,9 +383,6 @@ func TestToolRequestNetworkCanBeApprovedPersistently(t *testing.T) {
 	case req = <-notifier.requests:
 	case <-time.After(time.Second):
 		t.Fatal("request was not published")
-	}
-	if req.Persistent {
-		t.Fatal("request did not ask for persistent approval")
 	}
 	if _, err := broker.DecideConfirmed(req.ID, "approver-1", true, true); err != nil {
 		t.Fatal(err)

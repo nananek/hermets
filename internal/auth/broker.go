@@ -17,12 +17,11 @@ const (
 )
 
 var (
-	ErrTimeout            = errors.New("approval request timed out")
-	ErrUnauthorized       = errors.New("actor is not an allowed approver")
-	ErrNotFound           = errors.New("approval request not found")
-	ErrPersistentDisabled = errors.New("persistent approval is disabled")
-	ErrInvalidRequest     = errors.New("invalid approval request")
-	ErrTooManyRequests    = errors.New("too many pending approval requests")
+	ErrTimeout         = errors.New("approval request timed out")
+	ErrUnauthorized    = errors.New("actor is not an allowed approver")
+	ErrNotFound        = errors.New("approval request not found")
+	ErrInvalidRequest  = errors.New("invalid approval request")
+	ErrTooManyRequests = errors.New("too many pending approval requests")
 )
 
 type Request struct {
@@ -33,7 +32,6 @@ type Request struct {
 	SessionID    string        `json:"session_id,omitempty"`
 	RequestedTTL time.Duration `json:"requested_ttl"`
 	TTL          time.Duration `json:"ttl"`
-	Persistent   bool          `json:"persistent"`
 	CreatedAt    time.Time     `json:"created_at"`
 }
 
@@ -61,11 +59,10 @@ type Notifier interface {
 }
 
 type BrokerConfig struct {
-	ApproverIDs     []string
-	RequestTimeout  time.Duration
-	DefaultTTL      time.Duration
-	MaxTTL          time.Duration
-	AllowPersistent bool
+	ApproverIDs    []string
+	RequestTimeout time.Duration
+	DefaultTTL     time.Duration
+	MaxTTL         time.Duration
 }
 
 type pendingState int
@@ -83,15 +80,14 @@ type pendingRequest struct {
 }
 
 type Broker struct {
-	mu              sync.Mutex
-	pending         map[string]*pendingRequest
-	notifier        Notifier
-	approvers       map[string]struct{}
-	requestTimeout  time.Duration
-	defaultTTL      time.Duration
-	maxTTL          time.Duration
-	allowPersistent bool
-	now             func() time.Time
+	mu             sync.Mutex
+	pending        map[string]*pendingRequest
+	notifier       Notifier
+	approvers      map[string]struct{}
+	requestTimeout time.Duration
+	defaultTTL     time.Duration
+	maxTTL         time.Duration
+	now            func() time.Time
 }
 
 func NewBroker(cfg BrokerConfig, notifier Notifier) (*Broker, error) {
@@ -119,14 +115,13 @@ func NewBroker(cfg BrokerConfig, notifier Notifier) (*Broker, error) {
 		approvers[id] = struct{}{}
 	}
 	return &Broker{
-		pending:         make(map[string]*pendingRequest),
-		notifier:        notifier,
-		approvers:       approvers,
-		requestTimeout:  cfg.RequestTimeout,
-		defaultTTL:      cfg.DefaultTTL,
-		maxTTL:          cfg.MaxTTL,
-		allowPersistent: cfg.AllowPersistent,
-		now:             time.Now,
+		pending:        make(map[string]*pendingRequest),
+		notifier:       notifier,
+		approvers:      approvers,
+		requestTimeout: cfg.RequestTimeout,
+		defaultTTL:     cfg.DefaultTTL,
+		maxTTL:         cfg.MaxTTL,
+		now:            time.Now,
 	}, nil
 }
 
@@ -157,9 +152,6 @@ func (b *Broker) Request(ctx context.Context, req Request) (Decision, error) {
 		req.RequestedTTL = b.maxTTL
 	}
 	req.TTL = req.RequestedTTL
-	if req.Persistent && !b.allowPersistent {
-		return Decision{}, ErrPersistentDisabled
-	}
 	id, err := randomID("req-")
 	if err != nil {
 		return Decision{}, err
@@ -250,7 +242,7 @@ func (b *Broker) Decide(id, actorID string, approved, persistent bool) (Decision
 }
 
 // DecideConfirmed is Decide after an explicit extra confirmation, required to
-// grant persistent access to a request that did not ask for it.
+// grant persistent access.
 func (b *Broker) DecideConfirmed(id, actorID string, approved, persistent bool) (Decision, error) {
 	return b.decide(id, actorID, approved, persistent, true)
 }
@@ -265,11 +257,7 @@ func (b *Broker) decide(id, actorID string, approved, persistent, confirmed bool
 		b.mu.Unlock()
 		return Decision{}, ErrNotFound
 	}
-	if persistent && !b.allowPersistent {
-		b.mu.Unlock()
-		return Decision{}, ErrPersistentDisabled
-	}
-	if approved && persistent && !p.req.Persistent && !confirmed {
+	if approved && persistent && !confirmed {
 		delete(b.pending, id)
 		dec := Decision{
 			RequestID:  id,

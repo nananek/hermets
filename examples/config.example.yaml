@@ -35,7 +35,6 @@ discord:
   request_timeout: 5m
   default_ttl: 1h
   max_ttl: 24h
-  allow_persistent_approval: false
 
 policy:
   allowed_ports:

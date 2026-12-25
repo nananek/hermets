@@ -53,7 +53,6 @@ func TestBrokerApprove(t *testing.T) {
 	n := &fakeNotifier{}
 	b := newTestBroker(t, n)
 	b.now = func() time.Time { return now }
-	b.allowPersistent = true
 
 	done := make(chan Decision, 1)
 	errCh := make(chan error, 1)
@@ -117,10 +116,6 @@ func TestBrokerDenyAndTimeout(t *testing.T) {
 	n := &fakeNotifier{}
 	b := newTestBroker(t, n)
 	b.requestTimeout = 30 * time.Millisecond
-
-	if _, err := b.Request(context.Background(), Request{Domains: []string{"example.com"}, Reason: "x", Persistent: true}); !errors.Is(err, ErrPersistentDisabled) {
-		t.Fatalf("persistent error = %v", err)
-	}
 
 	_, err := b.Request(context.Background(), Request{Domains: []string{"example.com"}, Reason: "x"})
 	if !errors.Is(err, ErrTimeout) {
@@ -219,23 +214,19 @@ func TestBrokerQuestion(t *testing.T) {
 	}
 }
 
-func TestBrokerPersistentDecisionRequiresConfirmationForNonPersistentRequest(t *testing.T) {
+func TestBrokerPersistentDecisionRequiresConfirmation(t *testing.T) {
 	n := &fakeNotifier{}
 	b := newTestBroker(t, n)
-	b.allowPersistent = true
 
 	done := make(chan Decision, 1)
 	go func() {
 		dec, _ := b.Request(context.Background(), Request{
 			Domains: []string{"api.example.com"},
-			Reason:  "no persistent flag",
+			Reason:  "normal request",
 		})
 		done <- dec
 	}()
 	req := waitPublished(t, n)
-	if req.Persistent {
-		t.Fatal("request should not have persistent flag")
-	}
 	dec, err := b.Decide(req.ID, "user-1", true, true)
 	if err != nil {
 		t.Fatal(err)
@@ -256,13 +247,12 @@ func TestBrokerPersistentDecisionRequiresConfirmationForNonPersistentRequest(t *
 func TestBrokerPersistentConfirmedGrant(t *testing.T) {
 	n := &fakeNotifier{}
 	b := newTestBroker(t, n)
-	b.allowPersistent = true
 
 	done := make(chan Decision, 1)
 	go func() {
 		dec, _ := b.Request(context.Background(), Request{
 			Domains: []string{"api.example.com"},
-			Reason:  "no persistent flag",
+			Reason:  "normal request",
 		})
 		done <- dec
 	}()
@@ -320,37 +310,5 @@ func TestBrokerQuestionRejectedWhilePublishing(t *testing.T) {
 	}
 	if b.PendingCount() != 0 {
 		t.Fatalf("pending request leaked: %d", b.PendingCount())
-	}
-}
-
-func TestBrokerPersistentDisabledKeepsRequestPending(t *testing.T) {
-	n := &fakeNotifier{}
-	b := newTestBroker(t, n)
-
-	done := make(chan Decision, 1)
-	go func() {
-		dec, _ := b.Request(context.Background(), Request{
-			Domains: []string{"api.example.com"},
-			Reason:  "normal request",
-		})
-		done <- dec
-	}()
-	req := waitPublished(t, n)
-	if _, err := b.Decide(req.ID, "user-1", true, true); !errors.Is(err, ErrPersistentDisabled) {
-		t.Fatalf("persistent error = %v", err)
-	}
-	if b.PendingCount() != 1 {
-		t.Fatalf("request should remain pending, got %d", b.PendingCount())
-	}
-	if _, err := b.Decide(req.ID, "user-1", true, false); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case got := <-done:
-		if !got.Approved || got.Persistent {
-			t.Fatalf("unexpected response decision: %+v", got)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("Request did not return")
 	}
 }

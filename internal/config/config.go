@@ -69,16 +69,15 @@ type TailscaleConfig struct {
 }
 
 type DiscordConfig struct {
-	Enabled                 bool     `yaml:"enabled"`
-	Endpoint                string   `yaml:"endpoint"`
-	APIVersion              string   `yaml:"api_version"`
-	TokenFile               string   `yaml:"token_file"`
-	ChannelID               string   `yaml:"channel_id"`
-	AllowedUserIDs          []string `yaml:"allowed_user_ids"`
-	RequestTimeout          Duration `yaml:"request_timeout"`
-	DefaultTTL              Duration `yaml:"default_ttl"`
-	MaxTTL                  Duration `yaml:"max_ttl"`
-	AllowPersistentApproval bool     `yaml:"allow_persistent_approval"`
+	Enabled        bool     `yaml:"enabled"`
+	Endpoint       string   `yaml:"endpoint"`
+	APIVersion     string   `yaml:"api_version"`
+	TokenFile      string   `yaml:"token_file"`
+	ChannelID      string   `yaml:"channel_id"`
+	AllowedUserIDs []string `yaml:"allowed_user_ids"`
+	RequestTimeout Duration `yaml:"request_timeout"`
+	DefaultTTL     Duration `yaml:"default_ttl"`
+	MaxTTL         Duration `yaml:"max_ttl"`
 }
 
 type PolicyConfig struct {

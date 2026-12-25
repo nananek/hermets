@@ -48,32 +48,30 @@ func (f *fakeDecider) Question(id, actorID, question string) (auth.Decision, err
 }
 
 func TestRequestComponentsAlwaysIncludePersistAndQuestion(t *testing.T) {
-	for _, persistent := range []bool{false, true} {
-		components := requestComponents(auth.Request{ID: "req-1", Persistent: persistent})
-		if len(components) != 1 {
-			t.Fatalf("got %d component rows, want 1", len(components))
-		}
-		row, ok := components[0].(discordgo.ActionsRow)
+	components := requestComponents(auth.Request{ID: "req-1"})
+	if len(components) != 1 {
+		t.Fatalf("got %d component rows, want 1", len(components))
+	}
+	row, ok := components[0].(discordgo.ActionsRow)
+	if !ok {
+		t.Fatalf("unexpected component type %T", components[0])
+	}
+	ids := map[string]bool{}
+	for _, c := range row.Components {
+		button, ok := c.(discordgo.Button)
 		if !ok {
-			t.Fatalf("unexpected component type %T", components[0])
+			t.Fatalf("unexpected button type %T", c)
 		}
-		ids := map[string]bool{}
-		for _, c := range row.Components {
-			button, ok := c.(discordgo.Button)
-			if !ok {
-				t.Fatalf("unexpected button type %T", c)
-			}
-			ids[button.CustomID] = true
-		}
-		for _, want := range []string{
-			"hermets:approve:req-1",
-			"hermets:persist:req-1",
-			"hermets:question:req-1",
-			"hermets:deny:req-1",
-		} {
-			if !ids[want] {
-				t.Errorf("persistent=%v: missing button %q", persistent, want)
-			}
+		ids[button.CustomID] = true
+	}
+	for _, want := range []string{
+		"hermets:approve:req-1",
+		"hermets:persist:req-1",
+		"hermets:question:req-1",
+		"hermets:deny:req-1",
+	} {
+		if !ids[want] {
+			t.Errorf("missing button %q", want)
 		}
 	}
 }
