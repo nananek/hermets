@@ -388,7 +388,7 @@ func TestToolRequestNetworkCanBeApprovedPersistently(t *testing.T) {
 	if req.Persistent {
 		t.Fatal("request did not ask for persistent approval")
 	}
-	if _, err := broker.Decide(req.ID, "approver-1", true, true); err != nil {
+	if _, err := broker.DecideConfirmed(req.ID, "approver-1", true, true); err != nil {
 		t.Fatal(err)
 	}
 	result := <-resultCh

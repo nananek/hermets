@@ -18,6 +18,7 @@ import (
 type fakeDecider struct {
 	mu        sync.Mutex
 	decisions []string
+	confirmed []string
 	questions []string
 	qErr      error
 }
@@ -26,6 +27,13 @@ func (f *fakeDecider) Decide(id, actorID string, approved, persistent bool) (aut
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.decisions = append(f.decisions, actorID+":"+id)
+	return auth.Decision{RequestID: id, Approved: approved, Persistent: approved && persistent, ApproverID: actorID}, nil
+}
+
+func (f *fakeDecider) DecideConfirmed(id, actorID string, approved, persistent bool) (auth.Decision, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.confirmed = append(f.confirmed, actorID+":"+id)
 	return auth.Decision{RequestID: id, Approved: approved, Persistent: approved && persistent, ApproverID: actorID}, nil
 }
 
@@ -168,6 +176,10 @@ func componentInteraction(customID, actorID string) *discordgo.InteractionCreate
 }
 
 func modalInteraction(customID, actorID, question string) *discordgo.InteractionCreate {
+	return modalInteractionWithInput(customID, actorID, questionInputID, question)
+}
+
+func modalInteractionWithInput(customID, actorID, inputID, value string) *discordgo.InteractionCreate {
 	return &discordgo.InteractionCreate{Interaction: &discordgo.Interaction{
 		ID:    "inter-2",
 		Token: "token-2",
@@ -176,7 +188,7 @@ func modalInteraction(customID, actorID, question string) *discordgo.Interaction
 			CustomID: customID,
 			Components: []discordgo.MessageComponent{
 				discordgo.ActionsRow{Components: []discordgo.MessageComponent{
-					discordgo.TextInput{CustomID: questionInputID, Value: question},
+					discordgo.TextInput{CustomID: inputID, Value: value},
 				}},
 			},
 		},
@@ -251,6 +263,61 @@ func TestHandleQuestionModalSubmitBackendError(t *testing.T) {
 	d := &fakeDecider{qErr: auth.ErrNotFound}
 	bot, session, responses := newInteractionBot(t, d)
 	bot.handleInteraction(session, modalInteraction("hermets:question:req-1", "user-1", "Why?"))
+	if len(*responses) != 1 {
+		t.Fatalf("got %d responses, want 1", len(*responses))
+	}
+	payload := (*responses)[0]
+	if payload["type"] != float64(discordgo.InteractionResponseChannelMessageWithSource) {
+		t.Fatalf("expected ephemeral error, got %#v", payload)
+	}
+}
+
+func TestHandlePersistComponentRequiresConfirmationModal(t *testing.T) {
+	d := &fakeDecider{}
+	bot, session, responses := newInteractionBot(t, d)
+	bot.handleInteraction(session, componentInteraction("hermets:persist:req-1", "user-1"))
+	if len(d.decisions) != 0 || len(d.confirmed) != 0 {
+		t.Fatalf("persist click must not decide directly: decisions=%+v confirmed=%+v", d.decisions, d.confirmed)
+	}
+	if len(*responses) != 1 {
+		t.Fatalf("got %d responses, want 1", len(*responses))
+	}
+	payload := (*responses)[0]
+	if payload["type"] != float64(discordgo.InteractionResponseModal) {
+		t.Fatalf("unexpected response: %#v", payload)
+	}
+	data, _ := payload["data"].(map[string]any)
+	if data["custom_id"] != "hermets:persist:req-1" {
+		t.Fatalf("unexpected modal data: %#v", data)
+	}
+}
+
+func TestHandlePersistConfirmModalSubmit(t *testing.T) {
+	d := &fakeDecider{}
+	bot, session, responses := newInteractionBot(t, d)
+	bot.handleInteraction(session, modalInteractionWithInput("hermets:persist:req-1", "user-1", persistentConfirmInputID, "PERSIST"))
+	if len(d.confirmed) != 1 || d.confirmed[0] != "user-1:req-1" {
+		t.Fatalf("unexpected confirmed calls: %+v", d.confirmed)
+	}
+	if len(d.decisions) != 0 {
+		t.Fatalf("unconfirmed Decide should not be called: %+v", d.decisions)
+	}
+	if len(*responses) != 1 {
+		t.Fatalf("got %d responses, want 1", len(*responses))
+	}
+	payload := (*responses)[0]
+	if payload["type"] != float64(discordgo.InteractionResponseUpdateMessage) {
+		t.Fatalf("unexpected response: %#v", payload)
+	}
+}
+
+func TestHandlePersistConfirmModalRejectsWrongWord(t *testing.T) {
+	d := &fakeDecider{}
+	bot, session, responses := newInteractionBot(t, d)
+	bot.handleInteraction(session, modalInteractionWithInput("hermets:persist:req-1", "user-1", persistentConfirmInputID, "yes"))
+	if len(d.confirmed) != 0 {
+		t.Fatalf("wrong confirmation word should not call DecideConfirmed: %+v", d.confirmed)
+	}
 	if len(*responses) != 1 {
 		t.Fatalf("got %d responses, want 1", len(*responses))
 	}

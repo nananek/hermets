@@ -219,7 +219,7 @@ func TestBrokerQuestion(t *testing.T) {
 	}
 }
 
-func TestBrokerPersistentDecisionIndependentOfRequestFlag(t *testing.T) {
+func TestBrokerPersistentDecisionRequiresConfirmationForNonPersistentRequest(t *testing.T) {
 	n := &fakeNotifier{}
 	b := newTestBroker(t, n)
 	b.allowPersistent = true
@@ -240,8 +240,39 @@ func TestBrokerPersistentDecisionIndependentOfRequestFlag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if dec.Approved || dec.Persistent || dec.TTL != 0 {
+		t.Fatalf("unconfirmed persistent decision should not be granted: %+v", dec)
+	}
+	select {
+	case got := <-done:
+		if got.Approved || got.Persistent {
+			t.Fatalf("unexpected response decision: %+v", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Request did not return")
+	}
+}
+
+func TestBrokerPersistentConfirmedGrant(t *testing.T) {
+	n := &fakeNotifier{}
+	b := newTestBroker(t, n)
+	b.allowPersistent = true
+
+	done := make(chan Decision, 1)
+	go func() {
+		dec, _ := b.Request(context.Background(), Request{
+			Domains: []string{"api.example.com"},
+			Reason:  "no persistent flag",
+		})
+		done <- dec
+	}()
+	req := waitPublished(t, n)
+	dec, err := b.DecideConfirmed(req.ID, "user-1", true, true)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !dec.Approved || !dec.Persistent || dec.TTL != 0 {
-		t.Fatalf("unexpected persistent decision: %+v", dec)
+		t.Fatalf("unexpected confirmed persistent decision: %+v", dec)
 	}
 	select {
 	case got := <-done:
@@ -250,6 +281,45 @@ func TestBrokerPersistentDecisionIndependentOfRequestFlag(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("Request did not return")
+	}
+}
+
+type blockingErrNotifier struct {
+	published chan Request
+	release   chan struct{}
+}
+
+func (n *blockingErrNotifier) Publish(_ context.Context, req Request) (MessageRef, error) {
+	n.published <- req
+	<-n.release
+	return MessageRef{}, errors.New("publish failed")
+}
+
+func (n *blockingErrNotifier) Resolve(context.Context, MessageRef, Decision) error { return nil }
+func (n *blockingErrNotifier) Close() error                                        { return nil }
+
+func TestBrokerQuestionRejectedWhilePublishing(t *testing.T) {
+	n := &blockingErrNotifier{published: make(chan Request, 1), release: make(chan struct{})}
+	b := newTestBroker(t, n)
+
+	errCh := make(chan error, 1)
+	go func() {
+		_, err := b.Request(context.Background(), Request{
+			Domains: []string{"api.example.com"},
+			Reason:  "need API",
+		})
+		errCh <- err
+	}()
+	req := <-n.published
+	if _, err := b.Question(req.ID, "user-1", "Which endpoint?"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("question during publish error = %v, want ErrNotFound", err)
+	}
+	close(n.release)
+	if err := <-errCh; err == nil {
+		t.Fatal("Request should fail when Publish fails")
+	}
+	if b.PendingCount() != 0 {
+		t.Fatalf("pending request leaked: %d", b.PendingCount())
 	}
 }
 

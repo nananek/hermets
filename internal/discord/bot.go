@@ -66,6 +66,7 @@ func ConfigureEndpoint(base, apiVersion string) error {
 
 type Decider interface {
 	Decide(id, actorID string, approved, persistent bool) (auth.Decision, error)
+	DecideConfirmed(id, actorID string, approved, persistent bool) (auth.Decision, error)
 	Question(id, actorID, question string) (auth.Decision, error)
 }
 
@@ -197,9 +198,13 @@ func (b *Bot) handleComponent(s *discordgo.Session, i *discordgo.InteractionCrea
 		}
 		return
 	}
-	approved := action == "approve" || action == "persist"
-	persistent := action == "persist"
-	dec, err := decider.Decide(reqID, actorID, approved, persistent)
+	if action == "persist" {
+		if err := s.InteractionRespond(i.Interaction, persistentConfirmModal(reqID)); err != nil {
+			b.logger.Warn("discord modal response failed", "request_id", reqID, "error", err)
+		}
+		return
+	}
+	dec, err := decider.Decide(reqID, actorID, action == "approve", false)
 	if err != nil {
 		b.logger.Warn("discord decision rejected", "request_id", reqID, "actor", actorID, "error", err)
 		b.respondError(s, i, "request could not be decided: "+err.Error())
@@ -211,7 +216,7 @@ func (b *Bot) handleComponent(s *discordgo.Session, i *discordgo.InteractionCrea
 func (b *Bot) handleModalSubmit(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	data := i.ModalSubmitData()
 	action, reqID, ok := parseCustomID(data.CustomID)
-	if !ok || action != "question" {
+	if !ok || (action != "question" && action != "persist") {
 		return
 	}
 	actorID, ok := b.allowedActor(s, i)
@@ -221,6 +226,21 @@ func (b *Bot) handleModalSubmit(s *discordgo.Session, i *discordgo.InteractionCr
 	decider := b.currentDecider()
 	if decider == nil {
 		b.respondError(s, i, "approval backend is not ready")
+		return
+	}
+	if action == "persist" {
+		confirm, _ := findTextInput(data.Components, persistentConfirmInputID)
+		if strings.TrimSpace(confirm) != persistentConfirmWord {
+			b.respondError(s, i, "Type "+persistentConfirmWord+" to confirm persistent approval")
+			return
+		}
+		dec, err := decider.DecideConfirmed(reqID, actorID, true, true)
+		if err != nil {
+			b.logger.Warn("discord persistent decision rejected", "request_id", reqID, "actor", actorID, "error", err)
+			b.respondError(s, i, "request could not be decided: "+err.Error())
+			return
+		}
+		b.respondDecision(s, i, reqID, dec)
 		return
 	}
 	question, _ := findTextInput(data.Components, questionInputID)
@@ -303,7 +323,11 @@ func parseCustomID(id string) (action, requestID string, ok bool) {
 	}
 }
 
-const questionInputID = "question"
+const (
+	questionInputID          = "question"
+	persistentConfirmInputID = "confirm"
+	persistentConfirmWord    = "PERSIST"
+)
 
 func requestComponents(req auth.Request) []discordgo.MessageComponent {
 	return []discordgo.MessageComponent{
@@ -347,6 +371,29 @@ func questionModal(reqID string) *discordgo.InteractionResponse {
 						Placeholder: "What should Hermes clarify or change before re-requesting?",
 						Required:    true,
 						MaxLength:   auth.MaxQuestionLength,
+					},
+				}},
+			},
+		},
+	}
+}
+
+func persistentConfirmModal(reqID string) *discordgo.InteractionResponse {
+	return &discordgo.InteractionResponse{
+		Type: discordgo.InteractionResponseModal,
+		Data: &discordgo.InteractionResponseData{
+			CustomID: fmt.Sprintf("hermets:persist:%s", reqID),
+			Title:    "Confirm persistent approval",
+			Components: []discordgo.MessageComponent{
+				discordgo.ActionsRow{Components: []discordgo.MessageComponent{
+					discordgo.TextInput{
+						CustomID:    persistentConfirmInputID,
+						Label:       "Type PERSIST to approve without expiry",
+						Style:       discordgo.TextInputShort,
+						Placeholder: persistentConfirmWord,
+						Required:    true,
+						MinLength:   len(persistentConfirmWord),
+						MaxLength:   len(persistentConfirmWord),
 					},
 				}},
 			},
