@@ -54,7 +54,7 @@ Unix ドメインソケットは改行区切りの JSON-RPC 2.0（MCP の stdio 
 
 提供するツールは次の5つです。
 
-- `request_network_access`: ドメイン、理由、任意の TTL と永続フラグを Discord 承認へ回し、`approved` / `denied` / `question` の結果を返す。質問の場合は `question` を読んで再申請する
+- `request_network_access`: ドメイン、理由、任意の TTL を Discord 承認へ回し、`approved` / `denied` / `question` の結果を返す。恒久許可にするかは承認者が Discord で決める。質問の場合は `question` を読んで再申請する
 - `list_network_access`: 現在有効な許可と恒常許可リストを返す
 - `revoke_network_access`: 許可 ID を指定して取り消す
 - `list_credential_routes`: 認証情報差し替え対象のホストとプレースホルダーを返す（秘密は返さない）
@@ -91,15 +91,15 @@ HTTPS `:443` と互換用の HTTP `:8080` リスナーの `/` で、ビルドを
 
 ## Hermes の配置
 
-`hermets_hermes` ロールが公式インストーラーを `agent` ユーザーとして実行し、コードを `~/.hermes/hermes-agent`、起動コマンドを `~/.local/bin/hermes`、データを `~/.hermes` に置きます。すべて `agent` 所有なので、`hermes update` による自己更新が sudo なしで動きます。プレイブックは `.hermes-bootstrap-complete` が存在する場合はインストールをスキップし、更新を Hermes 自身に任せます。Hermes gateway は OpenRC の `hermes-gateway` サービス (`supervise-daemon`) として `agent` で起動し、`/etc/hermets-agent/env` を読み込んで `hermes gateway run --external-supervisor` を実行します。
+`hermets_hermes` ロールが公式インストーラーを `agent` ユーザーとして実行し、コードを `~/.hermes/hermes-agent`、起動コマンドを `~/.local/bin/hermes`、データを `~/.hermes` に置きます。すべて `agent` 所有なので、`hermes update` による自己更新が sudo なしで動きます。プレイブックは `.hermes-bootstrap-complete` が存在する場合はインストールをスキップし、更新を Hermes 自身に任せます。Webapp 設定と MCP 設定の書き込みも初回ブートストラップ時だけに限定し、2 回目以降の実行では `~/.hermes` 配下を変更しません。Hermes gateway は OpenRC の `hermes-gateway` サービス (`supervise-daemon`) として `agent` で起動し、`/etc/hermets-agent/env` を読み込んで `hermes gateway run --external-supervisor` を実行します。
 
 インストールと自己更新の通信は `HTTP_PROXY` / `HTTPS_PROXY` でゲートキーパープロキシを通します。そのため `hermets_hermes_update_allow_domains` のドメイン（GitHub、PyPI、Node.js、npm、uv 配布元など）を `policy.persistent_allow_domains` に自動で含めます。
 
 ## MCP 設定
 
-`hermets_mcp` ロールは、`hermets_mcp_default_servers` と Vault の `hermets_mcp_servers` をマージし、`~/.hermes/config.yaml` の `mcp_servers` を更新します。既定ではゲートキーパーの Unix socket を `socat` で stdio にブリッジする `hermets-gatekeeper` サーバーが入ります。
+`hermets_mcp` ロールは、`hermets_mcp_default_servers` と Vault の `hermets_mcp_servers` をマージし、初回ブートストラップ時に `~/.hermes/config.yaml` の `mcp_servers` を書き込みます。既定ではゲートキーパーの Unix socket を `socat` で stdio にブリッジする `hermets-gatekeeper` サーバーが入ります。2 回目以降の実行では Hermes 側の `mcp_servers` を変更しないため、エージェントが追加した MCP 登録は残ります。
 
-HTTP サーバーに `credential` を書くと、Hermes 側にはプレースホルダーのヘッダーだけを書き、実トークンはゲートキーパーの `0600` シークレットファイルへ置きます。同時に URL のホストを恒常許可ドメインへ追加し、ゲートキーパーにヘッダー差し替えルートを登録します。プレイブックは `hermes config set` で `mcp_servers` だけを更新し、他の設定キーを保ちます。詳細は [mcp.md](mcp.md) を参照してください。
+HTTP サーバーに `credential` を書くと、Hermes 側にはプレースホルダーのヘッダーだけを書き、実トークンはゲートキーパーの `0600` シークレットファイルへ置きます。同時に URL のホストを恒常許可ドメインへ追加し、ゲートキーパーにヘッダー差し替えルートを登録します。ゲートキーパー側の恒常許可と認証情報ルートは毎回の実行で更新します。詳細は [mcp.md](mcp.md) を参照してください。
 
 ## remote-gpg-agent クライアント
 

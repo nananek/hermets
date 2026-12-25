@@ -51,6 +51,11 @@
   args:
     chdir: "/home/{{ hermets_hermes_user }}"
     creates: "{{ hermets_hermes_install_dir }}/.hermes-bootstrap-complete"
+  register: hermets_hermes_install_result
+
+- name: Record whether Hermes was bootstrapped on this run
+  ansible.builtin.set_fact:
+    hermets_hermes_bootstrapped_this_run: "{{ hermets_hermes_install_result is changed }}"
 
 - name: Check Hermes launcher
   ansible.builtin.stat:
@@ -98,6 +103,7 @@
     PATH: "{{ hermets_hermes_launcher | dirname }}:{{ hermets_hermes_home }}/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
   changed_when: false
   register: hermets_hermes_webapp_current
+  when: hermets_hermes_bootstrapped_this_run | bool
 
 - name: Configure Hermes Webapp
   ansible.builtin.command:
@@ -119,16 +125,19 @@
     - { key: host, value: "{{ hermets_hermes_webapp_host }}" }
     - { key: port, value: "{{ hermets_hermes_webapp_port | string }}" }
     - { key: public_url, value: "{{ hermets_hermes_webapp_public_url | default('') }}" }
-  when: >-
-    (hermets_hermes_webapp_current.stdout | from_json)[item.key]
-    | string
-    | lower != (item.value | string | lower)
+  when:
+    - hermets_hermes_bootstrapped_this_run | bool
+    - >-
+      (hermets_hermes_webapp_current.stdout | from_json)[item.key]
+      | string
+      | lower != (item.value | string | lower)
   notify: restart hermes-gateway
 
 - name: Check Hermes Webapp bundle
   ansible.builtin.stat:
     path: "{{ hermets_hermes_install_dir }}/apps/desktop/dist-webapp/index.html"
   register: hermets_hermes_webapp_bundle
+  when: hermets_hermes_bootstrapped_this_run | bool
 
 - name: Build Hermes Webapp bundle
   ansible.builtin.command:
@@ -158,6 +167,7 @@
     GIT_TERMINAL_PROMPT: "0"
     UV_NO_CONFIG: "1"
   when:
+    - hermets_hermes_bootstrapped_this_run | bool
     - hermets_hermes_webapp_enabled | bool
     - not hermets_hermes_webapp_bundle.stat.exists
   notify: restart hermes-gateway

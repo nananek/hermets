@@ -1,6 +1,10 @@
 # Hermes の MCP 設定
 
-Ansible は Vault の `hermets_mcp_servers` から Hermes の `~/.hermes/config.yaml` の `mcp_servers` を生成します。Hermes が読む設定キーは `mcp_servers` で、サーバー名の下に stdio の `command`/`args`/`env`、または HTTP の `url`/`headers` を置きます。詳しいキーは upstream の MCP Config Reference に合わせています。
+Ansible は初回の Hermes ブートストラップ時に、Vault の `hermets_mcp_servers` から Hermes の `~/.hermes/config.yaml` の `mcp_servers` を生成します。Hermes が読む設定キーは `mcp_servers` で、サーバー名の下に stdio の `command`/`args`/`env`、または HTTP の `url`/`headers` を置きます。詳しいキーは upstream の MCP Config Reference に合わせています。
+
+初回ブートストラップ (`.hermes-bootstrap-complete` がないとき) が終わると、プレイブックは `~/.hermes` 配下を変更しません。2 回目以降に `hermets_mcp_servers` を変更しても `mcp_servers` は書き換えず、エージェントが Hermes から追加した MCP 登録もそのまま残ります。MCP の追加・変更は `agent` から `hermes mcp add` などで行ってください。
+
+一方、ゲートキーパー側の `persistent_allow_domains` と認証情報差し替えルートは、プレイブックを実行するたびに `hermets_mcp_servers`、`hermets_persistent_allow_domains`、`hermets_credentials` から更新されます。
 
 ## 既定で入るゲートキーパー MCP
 
@@ -53,7 +57,7 @@ hermets_mcp_servers:
 
 ## 反映と確認
 
-プレイブックは Hermes の `hermes config set --force mcp_servers '<JSON>'` で `mcp_servers` だけを更新し、他の設定キーを保ちます。`~/.hermes/config.yaml` は `agent` 所有の `0600` にします。
+初回のみ、プレイブックは Hermes の `hermes config set --force mcp_servers '<JSON>'` で `mcp_servers` を書き込み、`~/.hermes/config.yaml` を `agent` 所有の `0600` にします。2 回目以降はこの操作を行いません。
 
 ```sh
 sudo -u agent -H sh -lc 'hermes mcp list --json'

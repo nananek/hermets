@@ -7,7 +7,6 @@ hermets_discord_allowed_user_ids:
 hermets_discord_request_timeout: 5m
 hermets_discord_default_ttl: 1h
 hermets_discord_max_ttl: 24h
-hermets_discord_allow_persistent_approval: false
 
 # Both Tailscale nodes are separate from each other:
 # - gatekeeper: embedded tsnet node inside hermets-gatekeeper
@@ -58,7 +57,9 @@ hermets_rga_default_key_fingerprint: "REPLACE_WITH_40_HEX_FINGERPRINT"
 # Optional timeout in seconds for waiting for PWA approval.
 hermets_rga_timeout_sec: 900
 
-# Hermes MCP servers (keys are written under mcp_servers in ~/.hermes/config.yaml).
+# Hermes MCP servers. These keys are written under mcp_servers in
+# ~/.hermes/config.yaml only on the initial bootstrap; later playbook runs do
+# not modify Hermes configuration.
 # The default hermets-gatekeeper stdio server is merged automatically.
 # For an HTTP server with a credential block, Ansible generates the placeholder
 # header in Hermes config and registers the real secret only in the gatekeeper

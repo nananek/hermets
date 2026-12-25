@@ -298,7 +298,7 @@ func (s *Server) buildTools() []toolDefinition {
 	return []toolDefinition{
 		{
 			Name:        "request_network_access",
-			Description: "Request Discord approval for outbound access to the given domains. Waits for an approver and registers a time-limited or persistent grant on approval. Returns status approved, denied, or question. If status is question, read the question, update reason (and domains if needed), and call request_network_access again.",
+			Description: "Request Discord approval for outbound access to the given domains. Waits for an approver and registers a grant on approval. The approver decides in Discord whether the grant is persistent. Returns status approved, denied, or question. If status is question, read the question, update reason (and domains if needed), and call request_network_access again.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -317,10 +317,6 @@ func (s *Server) buildTools() []toolDefinition {
 						"type":        "integer",
 						"minimum":     1,
 						"description": "Requested grant lifetime in seconds. Clamped to the server maximum.",
-					},
-					"persistent": map[string]any{
-						"type":        "boolean",
-						"description": "Request an approval that survives restarts. Only available when enabled by policy.",
 					},
 					"session_id": map[string]any{
 						"type":        "string",
@@ -406,7 +402,6 @@ func (s *Server) toolRequestNetwork(ctx context.Context, sessionID string, raw j
 		Domains    []string `json:"domains"`
 		Reason     string   `json:"reason"`
 		TTLSeconds int      `json:"ttl_seconds"`
-		Persistent bool     `json:"persistent"`
 		SessionID  string   `json:"session_id"`
 	}
 	if err := json.Unmarshal(raw, &args); err != nil {
@@ -416,11 +411,10 @@ func (s *Server) toolRequestNetwork(ctx context.Context, sessionID string, raw j
 		sessionID = args.SessionID
 	}
 	req := auth.Request{
-		Kind:       "network",
-		Domains:    args.Domains,
-		Reason:     args.Reason,
-		SessionID:  sessionID,
-		Persistent: args.Persistent,
+		Kind:      "network",
+		Domains:   args.Domains,
+		Reason:    args.Reason,
+		SessionID: sessionID,
 	}
 	if args.TTLSeconds > 0 {
 		req.TTL = time.Duration(args.TTLSeconds) * time.Second

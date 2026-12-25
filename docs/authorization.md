@@ -12,9 +12,9 @@ Hermes は自分で外向き通信を要求できますが、その要求をそ�
 4. Approve の場合は `authorization.Manager` に許可が登録され、MCP の呼び出しが結果を返す
 5. プロキシは `policy.persistent_allow_domains` と有効な許可の両方を見て接続を許可する
 
-「Approve persistently」ボタンは、申請に `persistent: true` が付いているかどうかにかかわらず常に表示されます。押すと確認モーダルが開き、`PERSIST` と入力して送信したときだけ恒久許可として承認します。期限なしの許可を発行するかは `discord.allow_persistent_approval` でも決まり、`false` のときは ephemeral メッセージで拒否されて申請は保留のまま残ります。既定では無効です。申請側が `persistent: true` を付けた場合も、この設定が `false` なら申請自体が拒否されます。
+「Approve persistently」ボタンは常に表示されます。押すと確認モーダルが開き、`PERSIST` と入力して送信したときだけ期限なしの許可として承認します。`Approve` は期限付きの許可になります。Hermes 側の申請は期限なしを要求できず、恒久許可にするかどうかは承認者の確認操作だけで決まります。
 
-申請側が `persistent: true` を付けていない申請では、確認モーダルを通らない恒久許可はサーバ側でも受理しません。`allow_persistent_approval: true` のときに承認者が確認モーダルで明示的に確認した場合だけ、期限なしの許可へ拡大できます。
+確認モーダルを通らない恒久許可はサーバ側でも受理しません。`PERSIST` を入力した承認者の決定だけが期限なしの許可になります。
 
 承認ユーザーの一覧にないユーザーがボタンを押した場合、ephemeral メッセージで拒否され、リクエストの状態は変わりません。同じリクエストを二重に承認すると `request not found` になります。
 
@@ -33,7 +33,6 @@ MCP の `request_network_access` は `approved: false`、`status: "question"`、
 - `discord.default_ttl`: 申請で TTL を指定しなかった場合の期限（既定 1 時間）
 - `discord.max_ttl`: 申請 TTL の上限（既定 24 時間）。超えた要求は上限に丸める
 - `discord.request_timeout`: Discord の応答を待つ時間（既定 5 分）
-- `discord.allow_persistent_approval`: 期限なしの承認を許可するか（既定 `false`）。`false` でもボタンは表示され、押すと拒否される
 
 どの許可もドメインの完全一致、IP アドレス、または `*.example.com` 形式のワイルドカードで判定します。ワイルドカードはサブドメインだけに一致し、`example.com` 自体には一致しません。
 
@@ -65,10 +64,9 @@ credentials:
 | `domains` | はい | 完全なホスト名、IP、または `*.example.com` の配列（最大 20） |
 | `reason` | はい | 承認者に表示する理由（最大 1000 文字） |
 | `ttl_seconds` | いいえ | 希望する期限（秒）。サーバーの上限に丸める |
-| `persistent` | いいえ | 期限なしの許可を要求する。`discord.allow_persistent_approval: false` では失敗する |
 | `session_id` | いいえ | 監査用のセッション ID。省略時は接続ごとのランダム ID |
 
-結果は `request_id`、`approved`、`status`、`domains` を返します。`status` は `approved`、`denied`、`question` のいずれかです。許可された場合は `grant_id`、`persistent`、`expires_at`、`approver_id` を返します。`status` が `question` の場合は `question` と `approver_id` を返し、許可は登録されません。拒否と質問はツールエラーではなく通常の結果として返ります。承認者が申請に `persistent: true` を付けずに「Approve persistently」を押した場合は確認モーダルが開き、`allow_persistent_approval: true` で `PERSIST` を入力したときだけ恒久許可として扱います。
+結果は `request_id`、`approved`、`status`、`domains` を返します。`status` は `approved`、`denied`、`question` のいずれかです。許可された場合は `grant_id`、`persistent`、`expires_at`、`approver_id` を返します。`status` が `question` の場合は `question` と `approver_id` を返し、許可は登録されません。拒否と質問はツールエラーではなく通常の結果として返ります。承認者が「Approve persistently」を押して確認モーダルで `PERSIST` を入力すると、期限なしの許可として扱います。
 
 ### `list_network_access`
 

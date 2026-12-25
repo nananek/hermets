@@ -86,7 +86,7 @@ ansible-playbook -i inventory/hosts.yml site.yml --ask-vault-pass
 6. `agent` にプロキシ環境変数、CA 信頼、MCP 設定例、DNS 設定を入れる
 7. `agent` に `rga` クライアント、証明書、クライアント設定、git 署名ラッパーを入れる
 8. 公式インストーラーで Hermes Agent を `agent` ユーザーとして導入する
-9. Vault の `hermets_mcp_servers` から Hermes の `~/.hermes/config.yaml` に `mcp_servers` を反映する
+9. 初回のみ Vault の `hermets_mcp_servers` から Hermes の `~/.hermes/config.yaml` に `mcp_servers` を反映する
 
 ゲートキーパーの tsnet ノードを URL 認証にする場合、プレイブック後にログイン URL を確認してブラウザで開きます。
 
@@ -96,13 +96,13 @@ sudo jq -r '.state, .auth_url' /var/lib/hermets-gatekeeper/tailscale-status.json
 
 認証が終わると state が `Running` になり、`auth_url` は消えます。`sudo hermets-gatekeeper ts-status --config /etc/hermets-gatekeeper/config.yaml` でも状態を確認できます。
 
-プレイブックは最後に公式インストーラーで Hermes Agent 本体を `agent` ユーザーとして導入します。配置先は `agent` の `~/.hermes/hermes-agent`、コマンドは `~/.local/bin/hermes` です。インストール完了マーカー `.hermes-bootstrap-complete` があれば再実行時はスキップするため、以降の更新は `agent` が `hermes update` で自律的に行えます。インストールと更新の通信はゲートキーパーのプロキシを通り、`hermets_hermes_update_allow_domains` の恒常許可ドメインを使います。
+プレイブックは最後に公式インストーラーで Hermes Agent 本体を `agent` ユーザーとして導入します。配置先は `agent` の `~/.hermes/hermes-agent`、コマンドは `~/.local/bin/hermes` です。インストール完了マーカー `.hermes-bootstrap-complete` があれば再実行時はスキップするため、以降の更新は `agent` が `hermes update` で自律的に行えます。初回の導入と設定が終わったあと、プレイブックは `~/.hermes` 配下を変更しません。Webapp の設定や MCP 登録を `agent` 側で変更しても、再実行で上書きされません。インストールと更新の通信はゲートキーパーのプロキシを通り、`hermets_hermes_update_allow_domains` の恒常許可ドメインを使います。
 
-Hermes 本体は OpenRC サービス `hermes-gateway` として登録し、自動起動するようにしています。`agent` ユーザーで `/etc/hermets-agent/env` を読み込んで `hermes gateway run --external-supervisor` を `supervise-daemon` 配下で動かします。状態確認は `sudo rc-service hermes-gateway status`、ログは `/var/log/hermes-gateway/current.log` です。Hermes Webapp も既定で有効化し、`127.0.0.1:9120` で待ち受けます (`hermets_hermes_webapp_enabled` / `hermets_hermes_webapp_host` / `hermets_hermes_webapp_port`)。リバースプロキシや Tailscale 経由で `https://hermes.<tailnet>.ts.net` のような Host で見る場合は `hermets_hermes_webapp_public_url` にその URL を設定してください。初回は Webapp bundle を自動ビルドします。
+Hermes 本体は OpenRC サービス `hermes-gateway` として登録し、自動起動するようにしています。`agent` ユーザーで `/etc/hermets-agent/env` を読み込んで `hermes gateway run --external-supervisor` を `supervise-daemon` 配下で動かします。状態確認は `sudo rc-service hermes-gateway status`、ログは `/var/log/hermes-gateway/current.log` です。Hermes Webapp は初回に既定で有効化し、`127.0.0.1:9120` で待ち受ける設定を入れます (`hermets_hermes_webapp_enabled` / `hermets_hermes_webapp_host` / `hermets_hermes_webapp_port`)。リバースプロキシや Tailscale Serve 経由で `https://hermes.<tailnet>.ts.net` のような Host で見る場合は、初回設定として `hermets_hermes_webapp_public_url` にその URL を設定するか、導入後に `agent` で `hermes config set webapp.public_url <URL>` を実行してください。初回は Webapp bundle も自動ビルドします。
 
 既定では Chromium のダウンロードを省くため `--skip-browser` を付けます。ブラウザツールも入れる場合は `hermets_hermes_skip_browser: false` にしてください。セットアップウィザードはスキップするので、API キーやモデルは後から `sudo -u agent -H sh -lc 'hermes setup'` で設定します。
 
-Hermes を起動する前に `/etc/hermets-agent/env` を読み込ませてください。`agent` のログインシェルでは `~/.profile` から自動で読み込まれます。MCP の実設定は `~/.hermes/config.yaml` に反映され、`/etc/hermets-agent/examples/mcp-servers.example.yaml` に設定例があります。`hermets_mcp_servers` の HTTP サーバーに `credential` を付けると、ゲートキーパーの恒常許可とヘッダー差し替えも同時に設定されます。詳細は [docs/mcp.md](docs/mcp.md) を参照してください。
+Hermes を起動する前に `/etc/hermets-agent/env` を読み込ませてください。`agent` のログインシェルでは `~/.profile` から自動で読み込まれます。MCP の実設定は初回に `~/.hermes/config.yaml` へ反映され、`/etc/hermets-agent/examples/mcp-servers.example.yaml` に設定例があります。`hermets_mcp_servers` の HTTP サーバーに `credential` を付けると、ゲートキーパーの恒常許可とヘッダー差し替えも同時に設定されます。2 回目以降の実行では `~/.hermes/config.yaml` は変更されません。詳細は [docs/mcp.md](docs/mcp.md) を参照してください。
 
 remote-gpg-agent の詳細は [docs/remote-gpg-agent.md](docs/remote-gpg-agent.md) を参照してください。`agent` の `git commit -S` は `~/.local/bin/rga-gpg-sign` から `rga gpg-compat` を呼び、PWA の承認で署名します。クライアント証明書と秘密鍵は Vault から配置し、`~/.config/remote-gpg-agent/` 配下を `0600` で保持します。
 
@@ -139,7 +139,7 @@ sudo -u agent -H sh -lc 'git config --global --get gpg.program'
 ## セキュリティ上の前提
 
 - `agent` はループバック、Tailscale の CGNAT 範囲、許可した DNS サーバー以外へ直接接続できません。
-- Discord の承認は `hermets_discord_allowed_user_ids` に登録したユーザーだけが実行できます。承認は既定で短時間の期限付きになり、恒久承認は既定で無効です。承認者は申請側の `persistent` 指定にかかわらず、確認モーダルで明示確認して恒久許可を選べます。判断を保留して質問を返すこともできます。
+- Discord の承認は `hermets_discord_allowed_user_ids` に登録したユーザーだけが実行できます。承認は既定で短時間の期限付きになり、承認者が「Approve persistently」を押して確認モーダルで `PERSIST` を入力すると期限なしの許可になります。恒久許可を選ぶのは承認者だけで、Hermes 側の申請には永続フラグはありません。判断を保留して質問を返すこともできます。
 - 恒常的に使う MCP は `hermets_persistent_allow_domains` と `hermets_credentials` に明示的に登録します。実際のトークンは `/etc/hermets-gatekeeper/secrets/` の `gatekeeper` 所有 `0600` ファイルにあり、`agent` から読めません。
 - `hermets-gatekeeper` バイナリは `root:gatekeeper` の `0750` で、`CAP_NET_ADMIN` を付与します。`agent` は実行できません。
 - Hermes が使う `tailscaled` と、`hermets-gatekeeper` に埋め込んだ tsnet は別ノードです。tsnet のログイン URL は `0600 gatekeeper:gatekeeper` の状態ファイルとサービスログだけに出力し、`agent` 向け MCP には返しません。

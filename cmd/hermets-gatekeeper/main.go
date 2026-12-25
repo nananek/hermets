@@ -284,11 +284,10 @@ func run(ctx context.Context, cfg *config.Config, logger *slog.Logger) error {
 	}
 
 	broker, err := auth.NewBroker(auth.BrokerConfig{
-		ApproverIDs:     cfg.Discord.AllowedUserIDs,
-		RequestTimeout:  cfg.Discord.RequestTimeout.Std(),
-		DefaultTTL:      cfg.Discord.DefaultTTL.Std(),
-		MaxTTL:          cfg.Discord.MaxTTL.Std(),
-		AllowPersistent: cfg.Discord.AllowPersistentApproval,
+		ApproverIDs:    cfg.Discord.AllowedUserIDs,
+		RequestTimeout: cfg.Discord.RequestTimeout.Std(),
+		DefaultTTL:     cfg.Discord.DefaultTTL.Std(),
+		MaxTTL:         cfg.Discord.MaxTTL.Std(),
 	}, notifier)
 	if err != nil {
 		return err

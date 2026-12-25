@@ -89,7 +89,7 @@ sudo hermets-gatekeeper ts-status --config /etc/hermets-gatekeeper/config.yaml
 
 認証が終わると `state` が `Running` になり、`auth_url` は空になります。ログイン URL はサービスログ `/var/log/hermets-gatekeeper/current.log` にも出ます。ログイン URL はノードを認証できる値なので、必要な人だけが読める場所で扱ってください。tailnet の MagicDNS と HTTPS を有効にしていれば、認証後は `https://hermets-gatekeeper/` で Web コンソールを開けます。`http://hermets-gatekeeper/` は HTTPS にリダイレクトされ、従来の `http://hermets-gatekeeper:8080/` も使えます。
 
-Hermes は公式インストーラーで `agent` の `~/.hermes/hermes-agent` に導入され、`~/.local/bin/hermes` から起動できます。プレイブックは `.hermes-bootstrap-complete` がある場合は再インストールをスキップし、更新は `agent` の `hermes update` に任せます。Hermes gateway は OpenRC の `hermes-gateway` サービスとして `agent` ユーザーで自動起動します (`hermes gateway run --external-supervisor`、`/etc/hermets-agent/env` を読み込み)。停止・無効化する場合は `hermets_hermes_gateway_service_enabled: false` を使います。Hermes Webapp は既定で有効化し、`127.0.0.1:9120` で待ち受けます (`hermets_hermes_webapp_enabled: true`、`hermets_hermes_webapp_host: 127.0.0.1`、`hermets_hermes_webapp_port: 9120`)。リバースプロキシや Tailscale Serve 経由で `https://hermes.<tailnet>.ts.net` のような Host でアクセスする場合は、`hermets_hermes_webapp_public_url` に同じ HTTPS URL を設定してください。未設定のまま非ループバック Host でアクセスすると `Invalid Host header` になります。
+Hermes は公式インストーラーで `agent` の `~/.hermes/hermes-agent` に導入され、`~/.local/bin/hermes` から起動できます。プレイブックは `.hermes-bootstrap-complete` がある場合は再インストールをスキップし、更新は `agent` の `hermes update` に任せます。初回の導入と設定が終わったあと、プレイブックは `~/.hermes` 配下を変更しません。Webapp や MCP の設定は `agent` 側で自由に変更でき、再実行で上書きされません。Hermes gateway は OpenRC の `hermes-gateway` サービスとして `agent` ユーザーで自動起動します (`hermes gateway run --external-supervisor`、`/etc/hermets-agent/env` を読み込み)。停止・無効化する場合は `hermets_hermes_gateway_service_enabled: false` を使います。Hermes Webapp は初回に既定で有効化し、`127.0.0.1:9120` で待ち受ける設定を入れます (`hermets_hermes_webapp_enabled: true`、`hermets_hermes_webapp_host: 127.0.0.1`、`hermets_hermes_webapp_port: 9120`)。リバースプロキシや Tailscale Serve 経由で `https://hermes.<tailnet>.ts.net` のような Host でアクセスする場合は、初回設定として `hermets_hermes_webapp_public_url` に同じ HTTPS URL を設定するか、導入後に `agent` で `hermes config set webapp.public_url <URL>` を実行してください。未設定のまま非ループバック Host でアクセスすると `Invalid Host header` になります。
 
 ```sh
 sudo -u agent -H sh -lc 'hermes --version'
@@ -98,7 +98,7 @@ sudo -u agent -H sh -lc 'hermes update'
 
 インストールと更新はゲートキーパーのプロキシを通るため、`hermets_hermes_update_allow_domains` のドメインが恒常許可に含まれます。`hermets_hermes_skip_browser: true` が既定で、Chromium は導入しません。ブラウザツールも使う場合は `false` にして Playwright の配布ドメインを許可してください。
 
-`agent` には remote-gpg-agent のクライアント `rga`、クライアント証明書、`~/.local/bin/rga-gpg-sign`、git 署名設定が入ります。`hermets_mcp_servers` を設定している場合は、Hermes の `~/.hermes/config.yaml` の `mcp_servers` が更新されます。MCP に `credential` を付けた HTTP サーバーは、ゲートキーパーのドメイン許可とシークレット差し替えも同時に設定されます。詳しい確認方法は [remote-gpg-agent.md](remote-gpg-agent.md) と [mcp.md](mcp.md) を参照してください。
+`agent` には remote-gpg-agent のクライアント `rga`、クライアント証明書、`~/.local/bin/rga-gpg-sign`、git 署名設定が入ります。`hermets_mcp_servers` を設定している場合は、初回に Hermes の `~/.hermes/config.yaml` の `mcp_servers` が書き込まれます。2 回目以降は Hermes 側の設定を変更しません。MCP に `credential` を付けた HTTP サーバーは、ゲートキーパーのドメイン許可とシークレット差し替えも同時に設定されます。詳しい確認方法は [remote-gpg-agent.md](remote-gpg-agent.md) と [mcp.md](mcp.md) を参照してください。
 
 対象ホストでサービスとルールを確認します。
 

@@ -29,7 +29,6 @@ discord:
   request_timeout: {{ (hermets_discord_request_timeout | default('5m')) | to_json }}
   default_ttl: {{ (hermets_discord_default_ttl | default('1h')) | to_json }}
   max_ttl: {{ (hermets_discord_max_ttl | default('24h')) | to_json }}
-  allow_persistent_approval: {{ (hermets_discord_allow_persistent_approval | default(false) | bool) | to_json }}
 policy:
   allowed_ports: {{ hermets_allowed_ports | to_json }}
   persistent_allow_domains: {{ hermets_gatekeeper_allow_domains | unique | to_json }}
