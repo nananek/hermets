@@ -4,7 +4,7 @@
 
 ## ビルド
 
-`nananek/remote-gpg-agent` のクライアント `rga` は Go 1.27 系を要求するため、Docker の `golang:1.27` でビルドします。
+`nananek/remote-gpg-agent` のクライアント `rga` は Go 1.27 系を要求するため、Docker の `golang:1.27.4` でビルドします。
 
 ```sh
 make release-rga

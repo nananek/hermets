@@ -3,7 +3,7 @@
 ## 前提
 
 - 対象は Alpine Linux の Cloud Init イメージ（OpenRC）。`community` リポジトリを有効にできること
-- 制御ノードに Go 1.26.3 以上（ビルド用）と Ansible、`community.general` コレクションがあること
+- 制御ノードに Go 1.27.4 以上（ビルド用）と Ansible、`community.general` コレクションがあること
 - Discord bot と投稿先チャンネル、承認者にする Discord ユーザー ID を用意していること
 - Hermes 用ホスト `tailscaled` の Tailscale auth key を用意していること。`hermets-gatekeeper` の tsnet は auth key なしで URL 認証できる
 - remote-gpg-agent サーバでこのホスト用のクライアント証明書を発行し、CA 証明書・クライアント証明書・秘密鍵と署名鍵 fingerprint を用意していること
@@ -31,7 +31,7 @@ make release
 make release-rga
 ```
 
-制御ノードの `dist/` に Linux 用の `amd64` と `arm64` バイナリができます。`make release` は `hermets-gatekeeper`、`make release-rga` は remote-gpg-agent のクライアント `rga` をビルドします。`make release-rga` は Docker の `golang:1.27` を使い、upstream の固定コミットを取得します。手元のチェックアウトを使う場合は `RGA_SOURCE_DIR=/path/to/remote-gpg-agent make release-rga` を指定します。Go が手元にない場合は Docker を使います。
+制御ノードの `dist/` に Linux 用の `amd64` と `arm64` バイナリができます。`make release` は `hermets-gatekeeper`、`make release-rga` は remote-gpg-agent のクライアント `rga` をビルドします。`make release-rga` は Docker の `golang:1.27.4` を使い、upstream の固定コミットを取得します。手元のチェックアウトを使う場合は `RGA_SOURCE_DIR=/path/to/remote-gpg-agent make release-rga` を指定します。Go が手元にない場合は Docker を使います。
 
 ```sh
 make docker-release DOCKER_ARGS="--net=host"

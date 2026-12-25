@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 
 RGA_COMMIT="${RGA_COMMIT:-50d1da01b72ee73cfd96c08204078081951ad61b}"
-GO_IMAGE="${GO_IMAGE:-golang:1.27}"
+GO_IMAGE="${GO_IMAGE:-golang:1.27.4}"
 OUT_DIR="${OUT_DIR:-dist}"
 RGA_SOURCE_DIR="${RGA_SOURCE_DIR:-}"
 

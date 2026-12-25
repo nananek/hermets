@@ -8,9 +8,9 @@
 
 却下した案: Python や Node.js でゲートキーパーを書き、別プロセスで `tailscaled` を動かす方法。配布物と依存が増え、ホストの `tailscaled` とゲートキーパーのノードを分離しにくくなります。
 
-## Go 1.26 系を要求する
+## Go 1.27 系を要求する
 
-採用: `go.mod` と Dockerfile で Go 1.26 系を使います。現在採用している `tailscale.com` が Go 1.26.3 以上を要求するためです。
+採用: `go.mod` と Dockerfile で Go 1.27.4 以上を使います。現在採用している `tailscale.com` が Go 1.27 系を要求するためです。
 
 却下した案: 古い `tailscale.com` に固定して Go 1.24 でビルドする方法。ビルド環境の選択肢は広がりますが、Tailscale の修正を取り込みにくくなります。
 

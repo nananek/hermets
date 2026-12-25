@@ -34,14 +34,14 @@ hermets-gatekeeper (gatekeeper, CAP_NET_ADMIN)
 
 ### 1. バイナリをビルドする
 
-Go 1.26.3 以上が必要です。`tailscale.com` の最新版が Go 1.26 系を要求します。
+Go 1.27.4 以上が必要です。`tailscale.com` の最新版が Go 1.27 系を要求します。
 
 ```sh
 make release
 make release-rga
 ```
 
-`make release` は `dist/hermets-gatekeeper-linux-amd64` と `dist/hermets-gatekeeper-linux-arm64` を、`make release-rga` は `dist/rga-linux-amd64` と `dist/rga-linux-arm64` を作ります。`make release-rga` は Docker の `golang:1.27` を使い、`nananek/remote-gpg-agent` の固定コミットを取得してクライアント `rga` をビルドします。手元のチェックアウトを使う場合は `RGA_SOURCE_DIR=/path/to/remote-gpg-agent make release-rga` を実行します。Docker を使う場合は `make docker-release DOCKER_ARGS="--net=host -e GOPROXY=..."` のように実行します。`DOCKER_ARGS` に環境固有のプロキシ設定を渡せます。
+`make release` は `dist/hermets-gatekeeper-linux-amd64` と `dist/hermets-gatekeeper-linux-arm64` を、`make release-rga` は `dist/rga-linux-amd64` と `dist/rga-linux-arm64` を作ります。`make release-rga` は Docker の `golang:1.27.4` を使い、`nananek/remote-gpg-agent` の固定コミットを取得してクライアント `rga` をビルドします。手元のチェックアウトを使う場合は `RGA_SOURCE_DIR=/path/to/remote-gpg-agent make release-rga` を実行します。Docker を使う場合は `make docker-release DOCKER_ARGS="--net=host -e GOPROXY=..."` のように実行します。`DOCKER_ARGS` に環境固有のプロキシ設定を渡せます。
 
 ### 2. Alpine Cloud Init イメージを起動する
 

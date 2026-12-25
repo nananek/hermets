@@ -2,7 +2,7 @@ BINARY := hermets-gatekeeper
 VERSION ?= dev
 GO ?= go
 DOCKER ?= docker
-GO_IMAGE ?= golang:1.26
+GO_IMAGE ?= golang:1.27.4
 DOCKER_ARGS ?=
 
 .PHONY: build test vet fmt release release-rga docker-test docker-release docker-build clean
