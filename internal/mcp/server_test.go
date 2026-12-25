@@ -267,3 +267,140 @@ func TestPeerUIDRejectsUnexpectedUID(t *testing.T) {
 		t.Fatal("unexpected peer UID should be rejected")
 	}
 }
+
+func TestToolRequestNetworkQuestionThenRetry(t *testing.T) {
+	notifier := newTestNotifier()
+	manager, err := auth.NewManager(nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	broker, err := auth.NewBroker(auth.BrokerConfig{
+		ApproverIDs:    []string{"approver-1"},
+		RequestTimeout: 2 * time.Second,
+		DefaultTTL:     time.Minute,
+		MaxTTL:         time.Hour,
+	}, notifier)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := New(manager, broker, Options{
+		AllowedUIDs: []uint32{uint32(os.Getuid())},
+		Logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	firstArgs := json.RawMessage(`{"domains":["api.example.com"],"reason":"need API"}`)
+	firstCh := make(chan toolResult, 1)
+	go func() {
+		firstCh <- srv.toolRequestNetwork(context.Background(), "sess-1", firstArgs)
+	}()
+	var firstReq auth.Request
+	select {
+	case firstReq = <-notifier.requests:
+	case <-time.After(time.Second):
+		t.Fatal("first request was not published")
+	}
+	if _, err := broker.Question(firstReq.ID, "approver-1", "Which endpoint?"); err != nil {
+		t.Fatal(err)
+	}
+	first := <-firstCh
+	if first.IsError {
+		t.Fatalf("question returned tool error: %+v", first.Content)
+	}
+	firstStructured, ok := first.StructuredContent.(map[string]any)
+	if !ok {
+		t.Fatalf("unexpected structured content: %#v", first.StructuredContent)
+	}
+	if firstStructured["approved"] != false || firstStructured["status"] != "question" || firstStructured["question"] != "Which endpoint?" {
+		t.Fatalf("unexpected question result: %#v", firstStructured)
+	}
+	if _, exists := firstStructured["grant_id"]; exists {
+		t.Fatalf("question must not create a grant: %#v", firstStructured)
+	}
+
+	secondArgs := json.RawMessage(`{"domains":["api.example.com"],"reason":"need API; answer: v2 endpoint"}`)
+	secondCh := make(chan toolResult, 1)
+	go func() {
+		secondCh <- srv.toolRequestNetwork(context.Background(), "sess-1", secondArgs)
+	}()
+	var secondReq auth.Request
+	select {
+	case secondReq = <-notifier.requests:
+	case <-time.After(time.Second):
+		t.Fatal("retry request was not published")
+	}
+	if secondReq.ID == firstReq.ID {
+		t.Fatal("retry must create a new request")
+	}
+	if secondReq.Reason != "need API; answer: v2 endpoint" {
+		t.Fatalf("unexpected retry reason: %q", secondReq.Reason)
+	}
+	if _, err := broker.Decide(secondReq.ID, "approver-1", true, false); err != nil {
+		t.Fatal(err)
+	}
+	second := <-secondCh
+	secondStructured, ok := second.StructuredContent.(map[string]any)
+	if !ok || secondStructured["approved"] != true || secondStructured["status"] != "approved" {
+		t.Fatalf("unexpected retry result: %#v", second.StructuredContent)
+	}
+	if !manager.Allowed("api.example.com") {
+		t.Fatal("approved retry grant was not stored")
+	}
+}
+
+func TestToolRequestNetworkCanBeApprovedPersistently(t *testing.T) {
+	notifier := newTestNotifier()
+	manager, err := auth.NewManager(nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	broker, err := auth.NewBroker(auth.BrokerConfig{
+		ApproverIDs:     []string{"approver-1"},
+		RequestTimeout:  2 * time.Second,
+		DefaultTTL:      time.Minute,
+		MaxTTL:          time.Hour,
+		AllowPersistent: true,
+	}, notifier)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv, err := New(manager, broker, Options{
+		AllowedUIDs: []uint32{uint32(os.Getuid())},
+		Logger:      slog.New(slog.NewTextHandler(io.Discard, nil)),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	args := json.RawMessage(`{"domains":["api.example.com"],"reason":"need API"}`)
+	resultCh := make(chan toolResult, 1)
+	go func() {
+		resultCh <- srv.toolRequestNetwork(context.Background(), "sess-1", args)
+	}()
+	var req auth.Request
+	select {
+	case req = <-notifier.requests:
+	case <-time.After(time.Second):
+		t.Fatal("request was not published")
+	}
+	if req.Persistent {
+		t.Fatal("request did not ask for persistent approval")
+	}
+	if _, err := broker.DecideConfirmed(req.ID, "approver-1", true, true); err != nil {
+		t.Fatal(err)
+	}
+	result := <-resultCh
+	if result.IsError {
+		t.Fatalf("tool returned error: %+v", result.Content)
+	}
+	structured, ok := result.StructuredContent.(map[string]any)
+	if !ok || structured["approved"] != true || structured["persistent"] != true || structured["status"] != "approved" {
+		t.Fatalf("unexpected structured content: %#v", result.StructuredContent)
+	}
+	grants := manager.List()
+	if len(grants) != 1 || !grants[0].Persistent || grants[0].ExpiresAt != nil {
+		t.Fatalf("unexpected stored grants: %+v", grants)
+	}
+}

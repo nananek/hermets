@@ -10,7 +10,11 @@ import (
 	"time"
 )
 
-const maxPendingRequests = 32
+const (
+	maxPendingRequests = 32
+	MaxReasonLength    = 1000
+	MaxQuestionLength  = 1000
+)
 
 var (
 	ErrTimeout            = errors.New("approval request timed out")
@@ -41,6 +45,7 @@ type Decision struct {
 	TTL        time.Duration `json:"ttl"`
 	ApproverID string        `json:"approver_id,omitempty"`
 	Reason     string        `json:"reason,omitempty"`
+	Question   string        `json:"question,omitempty"`
 	DecidedAt  time.Time     `json:"decided_at"`
 }
 
@@ -63,10 +68,18 @@ type BrokerConfig struct {
 	AllowPersistent bool
 }
 
+type pendingState int
+
+const (
+	pendingPublishing pendingState = iota
+	pendingActive
+)
+
 type pendingRequest struct {
-	req Request
-	ref MessageRef
-	ch  chan Decision
+	req   Request
+	ref   MessageRef
+	ch    chan Decision
+	state pendingState
 }
 
 type Broker struct {
@@ -128,12 +141,8 @@ func (b *Broker) Request(ctx context.Context, req Request) (Decision, error) {
 	if req.Reason == "" {
 		return Decision{}, fmt.Errorf("%w: reason is required", ErrInvalidRequest)
 	}
-	if len(req.Reason) > 1000 {
-		req.Reason = req.Reason[:1000]
-	}
-	if len(req.SessionID) > 128 {
-		req.SessionID = req.SessionID[:128]
-	}
+	req.Reason = truncateRunes(req.Reason, MaxReasonLength)
+	req.SessionID = truncateRunes(req.SessionID, 128)
 	domains := make([]string, 0, len(req.Domains))
 	for _, d := range req.Domains {
 		n, _ := NormalizeDomainPattern(d)
@@ -158,7 +167,7 @@ func (b *Broker) Request(ctx context.Context, req Request) (Decision, error) {
 	req.ID = id
 	req.CreatedAt = b.now()
 
-	p := &pendingRequest{req: req, ch: make(chan Decision, 1)}
+	p := &pendingRequest{req: req, ch: make(chan Decision, 1), state: pendingPublishing}
 	b.mu.Lock()
 	if len(b.pending) >= maxPendingRequests {
 		b.mu.Unlock()
@@ -171,16 +180,20 @@ func (b *Broker) Request(ctx context.Context, req Request) (Decision, error) {
 	defer cancel()
 	ref, err := b.notifier.Publish(waitCtx, req)
 	if err != nil {
-		b.removePending(req.ID)
+		b.removePendingIf(req.ID, p)
 		return Decision{}, fmt.Errorf("publish approval request: %w", err)
 	}
-	b.setPendingRef(req.ID, ref)
+	if !b.activatePending(req.ID, p, ref) {
+		return Decision{}, ErrNotFound
+	}
 
 	select {
 	case dec := <-p.ch:
 		return dec, nil
 	case <-waitCtx.Done():
-		b.removePending(req.ID)
+		if dec, decided := b.takeDecisionOrCancel(req.ID, p); decided {
+			return dec, nil
+		}
 		dec := Decision{
 			RequestID: req.ID,
 			Request:   req,
@@ -198,27 +211,57 @@ func (b *Broker) Request(ctx context.Context, req Request) (Decision, error) {
 	}
 }
 
-func (b *Broker) setPendingRef(id string, ref MessageRef) {
+func (b *Broker) activatePending(id string, p *pendingRequest, ref MessageRef) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if p, ok := b.pending[id]; ok {
-		p.ref = ref
+	cur, ok := b.pending[id]
+	if !ok || cur != p {
+		return false
 	}
+	p.ref = ref
+	p.state = pendingActive
+	return true
 }
 
-func (b *Broker) removePending(id string) {
+func (b *Broker) removePendingIf(id string, p *pendingRequest) {
 	b.mu.Lock()
-	delete(b.pending, id)
+	if cur, ok := b.pending[id]; ok && cur == p {
+		delete(b.pending, id)
+	}
 	b.mu.Unlock()
 }
 
+// takeDecisionOrCancel atomically either removes the pending request for a
+// timeout/cancellation or observes that an approver already decided it.
+func (b *Broker) takeDecisionOrCancel(id string, p *pendingRequest) (Decision, bool) {
+	b.mu.Lock()
+	if cur, ok := b.pending[id]; ok && cur == p {
+		delete(b.pending, id)
+		b.mu.Unlock()
+		return Decision{}, false
+	}
+	b.mu.Unlock()
+	dec := <-p.ch
+	return dec, true
+}
+
 func (b *Broker) Decide(id, actorID string, approved, persistent bool) (Decision, error) {
+	return b.decide(id, actorID, approved, persistent, false)
+}
+
+// DecideConfirmed is Decide after an explicit extra confirmation, required to
+// grant persistent access to a request that did not ask for it.
+func (b *Broker) DecideConfirmed(id, actorID string, approved, persistent bool) (Decision, error) {
+	return b.decide(id, actorID, approved, persistent, true)
+}
+
+func (b *Broker) decide(id, actorID string, approved, persistent, confirmed bool) (Decision, error) {
 	if _, ok := b.approvers[actorID]; !ok {
 		return Decision{}, ErrUnauthorized
 	}
 	b.mu.Lock()
 	p, ok := b.pending[id]
-	if !ok {
+	if !ok || p.state != pendingActive {
 		b.mu.Unlock()
 		return Decision{}, ErrNotFound
 	}
@@ -226,8 +269,22 @@ func (b *Broker) Decide(id, actorID string, approved, persistent bool) (Decision
 		b.mu.Unlock()
 		return Decision{}, ErrPersistentDisabled
 	}
+	if approved && persistent && !p.req.Persistent && !confirmed {
+		delete(b.pending, id)
+		dec := Decision{
+			RequestID:  id,
+			Request:    p.req,
+			Approved:   false,
+			Persistent: false,
+			ApproverID: actorID,
+			Reason:     "persistent approval requires explicit confirmation",
+			DecidedAt:  b.now(),
+		}
+		p.ch <- dec
+		b.mu.Unlock()
+		return dec, nil
+	}
 	delete(b.pending, id)
-	b.mu.Unlock()
 
 	dec := Decision{
 		RequestID:  id,
@@ -245,10 +302,40 @@ func (b *Broker) Decide(id, actorID string, approved, persistent bool) (Decision
 			dec.TTL = p.req.TTL
 		}
 	}
-	select {
-	case p.ch <- dec:
-	default:
+	p.ch <- dec
+	b.mu.Unlock()
+	return dec, nil
+}
+
+// Question closes a pending request without approving or denying it and
+// returns the approver's question to the requester.
+func (b *Broker) Question(id, actorID, question string) (Decision, error) {
+	if _, ok := b.approvers[actorID]; !ok {
+		return Decision{}, ErrUnauthorized
 	}
+	question = strings.TrimSpace(question)
+	if question == "" {
+		return Decision{}, fmt.Errorf("%w: question is required", ErrInvalidRequest)
+	}
+	question = truncateRunes(question, MaxQuestionLength)
+	b.mu.Lock()
+	p, ok := b.pending[id]
+	if !ok || p.state != pendingActive {
+		b.mu.Unlock()
+		return Decision{}, ErrNotFound
+	}
+	delete(b.pending, id)
+
+	dec := Decision{
+		RequestID:  id,
+		Request:    p.req,
+		Approved:   false,
+		Question:   question,
+		ApproverID: actorID,
+		DecidedAt:  b.now(),
+	}
+	p.ch <- dec
+	b.mu.Unlock()
 	return dec, nil
 }
 
@@ -269,4 +356,12 @@ func (b *Broker) Pending() []Request {
 		return out[i].CreatedAt.Before(out[j].CreatedAt)
 	})
 	return out
+}
+
+func truncateRunes(s string, max int) string {
+	r := []rune(s)
+	if len(r) <= max {
+		return s
+	}
+	return string(r[:max])
 }

@@ -66,6 +66,8 @@ func ConfigureEndpoint(base, apiVersion string) error {
 
 type Decider interface {
 	Decide(id, actorID string, approved, persistent bool) (auth.Decision, error)
+	DecideConfirmed(id, actorID string, approved, persistent bool) (auth.Decision, error)
+	Question(id, actorID, question string) (auth.Decision, error)
 }
 
 type Bot struct {
@@ -167,50 +169,125 @@ func (b *Bot) Resolve(_ context.Context, ref auth.MessageRef, dec auth.Decision)
 }
 
 func (b *Bot) handleInteraction(s *discordgo.Session, i *discordgo.InteractionCreate) {
-	if i.Type != discordgo.InteractionMessageComponent {
-		return
+	switch i.Type {
+	case discordgo.InteractionMessageComponent:
+		b.handleComponent(s, i)
+	case discordgo.InteractionModalSubmit:
+		b.handleModalSubmit(s, i)
 	}
+}
+
+func (b *Bot) handleComponent(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	data := i.MessageComponentData()
 	action, reqID, ok := parseCustomID(data.CustomID)
 	if !ok {
 		return
 	}
-	actorID := interactionUserID(i)
-	if _, allowed := b.allowed[actorID]; !allowed {
-		_ = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
-			Type: discordgo.InteractionResponseChannelMessageWithSource,
-			Data: &discordgo.InteractionResponseData{
-				Content: "You are not authorized to approve hermets requests.",
-				Flags:   discordgo.MessageFlagsEphemeral,
-			},
-		})
+	actorID, ok := b.allowedActor(s, i)
+	if !ok {
 		return
 	}
-	b.mu.RLock()
-	decider := b.decider
-	b.mu.RUnlock()
+	decider := b.currentDecider()
 	if decider == nil {
 		b.respondError(s, i, "approval backend is not ready")
 		return
 	}
-	approved := action == "approve" || action == "persist"
-	persistent := action == "persist"
-	dec, err := decider.Decide(reqID, actorID, approved, persistent)
+	if action == "question" {
+		if err := s.InteractionRespond(i.Interaction, questionModal(reqID)); err != nil {
+			b.logger.Warn("discord modal response failed", "request_id", reqID, "error", err)
+		}
+		return
+	}
+	if action == "persist" {
+		if err := s.InteractionRespond(i.Interaction, persistentConfirmModal(reqID)); err != nil {
+			b.logger.Warn("discord modal response failed", "request_id", reqID, "error", err)
+		}
+		return
+	}
+	dec, err := decider.Decide(reqID, actorID, action == "approve", false)
 	if err != nil {
 		b.logger.Warn("discord decision rejected", "request_id", reqID, "actor", actorID, "error", err)
 		b.respondError(s, i, "request could not be decided: "+err.Error())
 		return
 	}
-	components := []discordgo.MessageComponent{}
+	b.respondDecision(s, i, reqID, dec)
+}
+
+func (b *Bot) handleModalSubmit(s *discordgo.Session, i *discordgo.InteractionCreate) {
+	data := i.ModalSubmitData()
+	action, reqID, ok := parseCustomID(data.CustomID)
+	if !ok || (action != "question" && action != "persist") {
+		return
+	}
+	actorID, ok := b.allowedActor(s, i)
+	if !ok {
+		return
+	}
+	decider := b.currentDecider()
+	if decider == nil {
+		b.respondError(s, i, "approval backend is not ready")
+		return
+	}
+	if action == "persist" {
+		confirm, _ := findTextInput(data.Components, persistentConfirmInputID)
+		if strings.TrimSpace(confirm) != persistentConfirmWord {
+			b.respondError(s, i, "Type "+persistentConfirmWord+" to confirm persistent approval")
+			return
+		}
+		dec, err := decider.DecideConfirmed(reqID, actorID, true, true)
+		if err != nil {
+			b.logger.Warn("discord persistent decision rejected", "request_id", reqID, "actor", actorID, "error", err)
+			b.respondError(s, i, "request could not be decided: "+err.Error())
+			return
+		}
+		b.respondDecision(s, i, reqID, dec)
+		return
+	}
+	question, _ := findTextInput(data.Components, questionInputID)
+	if strings.TrimSpace(question) == "" {
+		b.respondError(s, i, "question is required")
+		return
+	}
+	dec, err := decider.Question(reqID, actorID, question)
+	if err != nil {
+		b.logger.Warn("discord question rejected", "request_id", reqID, "actor", actorID, "error", err)
+		b.respondError(s, i, "question could not be returned: "+err.Error())
+		return
+	}
+	b.respondDecision(s, i, reqID, dec)
+}
+
+func (b *Bot) respondDecision(s *discordgo.Session, i *discordgo.InteractionCreate, reqID string, dec auth.Decision) {
 	if err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 		Type: discordgo.InteractionResponseUpdateMessage,
 		Data: &discordgo.InteractionResponseData{
 			Embeds:     []*discordgo.MessageEmbed{decisionEmbed(dec)},
-			Components: components,
+			Components: []discordgo.MessageComponent{},
 		},
 	}); err != nil {
 		b.logger.Warn("discord interaction response failed", "request_id", reqID, "error", err)
 	}
+}
+
+func (b *Bot) allowedActor(s *discordgo.Session, i *discordgo.InteractionCreate) (string, bool) {
+	actorID := interactionUserID(i)
+	if _, allowed := b.allowed[actorID]; allowed {
+		return actorID, true
+	}
+	_ = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
+		Type: discordgo.InteractionResponseChannelMessageWithSource,
+		Data: &discordgo.InteractionResponseData{
+			Content: "You are not authorized to approve hermets requests.",
+			Flags:   discordgo.MessageFlagsEphemeral,
+		},
+	})
+	return "", false
+}
+
+func (b *Bot) currentDecider() Decider {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return b.decider
 }
 
 func (b *Bot) respondError(s *discordgo.Session, i *discordgo.InteractionCreate, message string) {
@@ -239,36 +316,113 @@ func parseCustomID(id string) (action, requestID string, ok bool) {
 		return "", "", false
 	}
 	switch parts[1] {
-	case "approve", "persist", "deny":
+	case "approve", "persist", "question", "deny":
 		return parts[1], parts[2], true
 	default:
 		return "", "", false
 	}
 }
 
+const (
+	questionInputID          = "question"
+	persistentConfirmInputID = "confirm"
+	persistentConfirmWord    = "PERSIST"
+)
+
 func requestComponents(req auth.Request) []discordgo.MessageComponent {
-	buttons := []discordgo.MessageComponent{
-		discordgo.Button{
-			Label:    "Approve",
-			Style:    discordgo.SuccessButton,
-			CustomID: fmt.Sprintf("hermets:approve:%s", req.ID),
+	return []discordgo.MessageComponent{
+		discordgo.ActionsRow{Components: []discordgo.MessageComponent{
+			discordgo.Button{
+				Label:    "Approve",
+				Style:    discordgo.SuccessButton,
+				CustomID: fmt.Sprintf("hermets:approve:%s", req.ID),
+			},
+			discordgo.Button{
+				Label:    "Approve persistently",
+				Style:    discordgo.PrimaryButton,
+				CustomID: fmt.Sprintf("hermets:persist:%s", req.ID),
+			},
+			discordgo.Button{
+				Label:    "Ask question",
+				Style:    discordgo.SecondaryButton,
+				CustomID: fmt.Sprintf("hermets:question:%s", req.ID),
+			},
+			discordgo.Button{
+				Label:    "Deny",
+				Style:    discordgo.DangerButton,
+				CustomID: fmt.Sprintf("hermets:deny:%s", req.ID),
+			},
+		}},
+	}
+}
+
+func questionModal(reqID string) *discordgo.InteractionResponse {
+	return &discordgo.InteractionResponse{
+		Type: discordgo.InteractionResponseModal,
+		Data: &discordgo.InteractionResponseData{
+			CustomID: fmt.Sprintf("hermets:question:%s", reqID),
+			Title:    "Ask a question",
+			Components: []discordgo.MessageComponent{
+				discordgo.ActionsRow{Components: []discordgo.MessageComponent{
+					discordgo.TextInput{
+						CustomID:    questionInputID,
+						Label:       "Question for the requester",
+						Style:       discordgo.TextInputParagraph,
+						Placeholder: "What should Hermes clarify or change before re-requesting?",
+						Required:    true,
+						MaxLength:   auth.MaxQuestionLength,
+					},
+				}},
+			},
 		},
 	}
-	if req.Persistent {
-		buttons = append(buttons, discordgo.Button{
-			Label:    "Approve persistently",
-			Style:    discordgo.PrimaryButton,
-			CustomID: fmt.Sprintf("hermets:persist:%s", req.ID),
-		})
+}
+
+func persistentConfirmModal(reqID string) *discordgo.InteractionResponse {
+	return &discordgo.InteractionResponse{
+		Type: discordgo.InteractionResponseModal,
+		Data: &discordgo.InteractionResponseData{
+			CustomID: fmt.Sprintf("hermets:persist:%s", reqID),
+			Title:    "Confirm persistent approval",
+			Components: []discordgo.MessageComponent{
+				discordgo.ActionsRow{Components: []discordgo.MessageComponent{
+					discordgo.TextInput{
+						CustomID:    persistentConfirmInputID,
+						Label:       "Type PERSIST to approve without expiry",
+						Style:       discordgo.TextInputShort,
+						Placeholder: persistentConfirmWord,
+						Required:    true,
+						MinLength:   len(persistentConfirmWord),
+						MaxLength:   len(persistentConfirmWord),
+					},
+				}},
+			},
+		},
 	}
-	buttons = append(buttons, discordgo.Button{
-		Label:    "Deny",
-		Style:    discordgo.DangerButton,
-		CustomID: fmt.Sprintf("hermets:deny:%s", req.ID),
-	})
-	return []discordgo.MessageComponent{
-		discordgo.ActionsRow{Components: buttons},
+}
+
+func findTextInput(components []discordgo.MessageComponent, customID string) (string, bool) {
+	for _, component := range components {
+		switch c := component.(type) {
+		case *discordgo.ActionsRow:
+			if v, ok := findTextInput(c.Components, customID); ok {
+				return v, true
+			}
+		case discordgo.ActionsRow:
+			if v, ok := findTextInput(c.Components, customID); ok {
+				return v, true
+			}
+		case *discordgo.TextInput:
+			if c.CustomID == customID {
+				return c.Value, true
+			}
+		case discordgo.TextInput:
+			if c.CustomID == customID {
+				return c.Value, true
+			}
+		}
 	}
+	return "", false
 }
 
 func requestEmbed(req auth.Request) *discordgo.MessageEmbed {
@@ -293,7 +447,12 @@ func requestEmbed(req auth.Request) *discordgo.MessageEmbed {
 func decisionEmbed(dec auth.Decision) *discordgo.MessageEmbed {
 	title := "Hermes network access request: denied"
 	color := 0xc53030
-	if dec.Approved {
+	decision := nonEmpty(dec.Reason, map[bool]string{true: "approved", false: "denied"}[dec.Approved])
+	if dec.Question != "" {
+		title = "Hermes network access request: question returned"
+		color = 0xdd6b20
+		decision = "question"
+	} else if dec.Approved {
 		title = "Hermes network access request: approved"
 		color = 0x2f855a
 		if dec.Persistent {
@@ -310,9 +469,12 @@ func decisionEmbed(dec auth.Decision) *discordgo.MessageEmbed {
 	}
 	fields := []*discordgo.MessageEmbedField{
 		{Name: "Request ID", Value: dec.RequestID, Inline: true},
-		{Name: "Decision", Value: nonEmpty(dec.Reason, map[bool]string{true: "approved", false: "denied"}[dec.Approved]), Inline: true},
+		{Name: "Decision", Value: decision, Inline: true},
 		{Name: "TTL", Value: ttl, Inline: true},
 		{Name: "Domains", Value: truncate(strings.Join(dec.Request.Domains, "\n"), 1024)},
+	}
+	if dec.Question != "" {
+		fields = append(fields, &discordgo.MessageEmbedField{Name: "Question", Value: truncate(dec.Question, 1024)})
 	}
 	if dec.ApproverID != "" {
 		fields = append(fields, &discordgo.MessageEmbedField{Name: "Approver", Value: "<@" + dec.ApproverID + ">", Inline: true})

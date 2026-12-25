@@ -12,6 +12,7 @@ func TestParseCustomID(t *testing.T) {
 		{"hermets:approve:req-123", "approve", "req-123", true},
 		{"hermets:deny:req-123", "deny", "req-123", true},
 		{"hermets:persist:req-123", "persist", "req-123", true},
+		{"hermets:question:req-123", "question", "req-123", true},
 		{"hermets:approve:", "", "", false},
 		{"other:approve:req-123", "", "", false},
 		{"hermets:approve", "", "", false},
