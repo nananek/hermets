@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/bwmarrin/discordgo v0.29.0
 	gopkg.in/yaml.v3 v3.0.1
-	tailscale.com v1.106.7
+	tailscale.com v1.106.8
 )
 
 require (
